@@ -1,0 +1,91 @@
+import AppKit
+import WebKit
+import PDFKit
+import UniformTypeIdentifiers
+
+final class StudyWebView: WKWebView {
+ var onPDFDrop: ((URL) -> Void)?
+ override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []; return urls.contains { $0.pathExtension.lowercased() == "pdf" } ? .copy : [] }
+ override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { draggingEntered(sender) }
+ override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { true }
+ override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []; guard let url = urls.first(where: { $0.pathExtension.lowercased() == "pdf" }) else { return false }; onPDFDrop?(url); return true }
+}
+
+@MainActor final class StudyApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+ var providers: ProviderStore!; var annotationWindow: NSWindow?; var annotationPDF: AnnotatedPDFView?; var annotationWeb: WKWebView?; var annotationCourse: [String:Any]?; var annotationJSON: String?; var window: NSWindow!; var web: StudyWebView!; var auth: ChatGPTAuth!; var directory: URL!; var resources: URL!; var imports = [String: ImportedPDF](); var pdfWindow: NSWindow?; var pdfView: PDFView?; var analyzeTask: Task<Void, Never>?; var analyzing = false; var webReady = false; var pendingPDF: ImportedPDF?
+ func applicationDidFinishLaunching(_ notification: Notification) {
+  do { directory = try appDirectory(); auth = try ChatGPTAuth(directory: directory); providers = try ProviderStore(directory: directory); resources = Bundle.main.resourceURL!; let importURL = directory.appendingPathComponent("pdf-index.json"); if let data = try? Data(contentsOf: importURL) { imports = try JSONDecoder().decode([String: ImportedPDF].self, from: data) }; try FileManager.default.createDirectory(at: directory.appendingPathComponent("PDFs"), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) } catch { showAlert("无法读取本机学习记录：\(error.localizedDescription)"); NSApp.terminate(nil); return }
+  NSApp.setActivationPolicy(.regular); setupMenu()
+  let config = WKWebViewConfiguration(); config.userContentController.add(self, name: "study"); config.preferences.javaScriptCanOpenWindowsAutomatically = false
+  if let state = try? String(contentsOf: directory.appendingPathComponent("study-state.json"), encoding: .utf8), let data = try? JSONSerialization.data(withJSONObject: [state]), let encoded = String(data: data, encoding: .utf8) { config.userContentController.addUserScript(WKUserScript(source: "window.studySavedState=\(encoded)[0];", injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
+  web = StudyWebView(frame: .zero, configuration: config); web.navigationDelegate = self; web.registerForDraggedTypes([.fileURL]); web.onPDFDrop = { [weak self] url in self?.importPDF(url) }
+  window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 850), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false); window.title = "课前 · 英文讲义预习"; window.minSize = NSSize(width: 820, height: 600); window.contentView = web; window.isReleasedWhenClosed = false; window.center(); window.setFrameAutosaveName("LectureStudyMain"); window.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+  web.loadFileURL(resources.appendingPathComponent("index.html"), allowingReadAccessTo: resources)
+ }
+ func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+ func applicationWillTerminate(_ notification: Notification) { analyzeTask?.cancel(); auth?.cancelSignIn() }
+ func application(_ application: NSApplication, open urls: [URL]) { if let url = urls.first(where: { $0.pathExtension.lowercased() == "pdf" }) { importPDF(url) } }
+ private func setupMenu() {
+  let menu = NSMenu(); let appItem = NSMenuItem(); menu.addItem(appItem); let appMenu = NSMenu(); appItem.submenu = appMenu; appMenu.addItem(withTitle: "关于课前", action: #selector(about), keyEquivalent: ""); appMenu.addItem(.separator()); appMenu.addItem(withTitle: "AI 与账号…", action: #selector(accountMenu), keyEquivalent: ",").target = self; appMenu.addItem(.separator()); appMenu.addItem(withTitle: "退出课前", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+  let file = NSMenuItem(); menu.addItem(file); let fileMenu = NSMenu(title: "文件"); file.submenu = fileMenu; fileMenu.addItem(withTitle: "导入 PDF…", action: #selector(choosePDF), keyEquivalent: "o").target = self
+  let edit = NSMenuItem(); menu.addItem(edit); let editMenu = NSMenu(title: "编辑"); edit.submenu = editMenu; editMenu.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z"); editMenu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x"); editMenu.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v"); editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+  let view = NSMenuItem(); menu.addItem(view); let viewMenu = NSMenu(title: "显示"); view.submenu = viewMenu; viewMenu.addItem(withTitle: "放大文字", action: #selector(zoomIn), keyEquivalent: "+").target = self; viewMenu.addItem(withTitle: "缩小文字", action: #selector(zoomOut), keyEquivalent: "-").target = self; NSApp.mainMenu = menu
+ }
+ @objc func about() { NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "课前", .applicationVersion: "0.3.0", .credits: NSAttributedString(string: "英文 PDF 讲义 · 中文预习 · ChatGPT 订阅登录")]) }
+ @objc func accountMenu() { event("openAccounts", [:]) }
+ @objc func zoomIn() { web.pageZoom = min(2, web.pageZoom + 0.1) }
+ @objc func zoomOut() { web.pageZoom = max(0.8, web.pageZoom - 0.1) }
+ @objc func choosePDF() { if analyzing { event("showAnalysis", [:]); return }; let panel = NSOpenPanel(); panel.allowedContentTypes = [.pdf]; panel.allowsMultipleSelection = false; panel.canChooseDirectories = false; panel.message = "选择本节课程的英文 PDF 讲义"; panel.beginSheetModal(for: window) { [weak self] result in if result == .OK, let url = panel.url { self?.importPDF(url) } } }
+ func importPDF(_ url: URL) {
+  guard directory != nil else { return }; if analyzing { event("error", ["message": "请先等待当前分析完成，再导入另一份讲义。"]); return }
+  do { guard url.isFileURL, url.pathExtension.lowercased() == "pdf" else { throw StudyError("请选择 PDF 文件。") }; let attrs = try FileManager.default.attributesOfItem(atPath: url.path); guard (attrs[.size] as? NSNumber)?.intValue ?? 0 <= 200 * 1024 * 1024 else { throw StudyError("PDF 大于200MB，请先压缩或拆分。") }; guard let document = PDFDocument(url: url), !document.isLocked, document.pageCount > 0 else { throw StudyError("无法打开 PDF。密码保护的文件请先解锁。") }; let id = UUID().uuidString.lowercased(); let target = directory.appendingPathComponent("PDFs/\(id).pdf"); try FileManager.default.copyItem(at: url, to: target); try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path); let item = ImportedPDF(id: id, name: url.deletingPathExtension().lastPathComponent, pageCount: document.pageCount); imports[id] = item; try protectedWrite(JSONEncoder().encode(imports), to: directory.appendingPathComponent("pdf-index.json")); if webReady { event("pdfImported", ["id": id, "name": item.name, "pageCount": item.pageCount]) } else { pendingPDF = item } } catch { event("error", ["message": error.localizedDescription]); if !webReady { showAlert(error.localizedDescription) } }
+ }
+ func showPDF(id: String, page: Int) throws {
+  guard let metadata = imports[id], page >= 1, page <= metadata.pageCount, let document = PDFDocument(url: directory.appendingPathComponent("PDFs/\(id).pdf")), let destination = document.page(at: page - 1) else { throw StudyError("原文 PDF 或页码无法读取。") }
+  if pdfWindow == nil { let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 900), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false); w.isReleasedWhenClosed = false; let view = PDFView(frame: .zero); view.autoScales = true; view.displayMode = .singlePageContinuous; w.contentView = view; w.center(); pdfView = view; pdfWindow = w }
+  pdfWindow?.title = "\(metadata.name) · 第 \(page) 页"; pdfView?.document = document; pdfView?.go(to: destination); pdfWindow?.makeKeyAndOrderFront(nil)
+ }
+ func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) { if let url = navigationAction.request.url, url.isFileURL, url.standardizedFileURL.path.hasPrefix(resources.path + "/") { decisionHandler(.allow) } else { decisionHandler(.cancel) } }
+ func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+  guard message.frameInfo.isMainFrame, let frameURL = message.frameInfo.request.url, frameURL.isFileURL, frameURL.standardizedFileURL.path.hasPrefix(resources.path + "/"), let payload = message.body as? [String: Any], let id = payload["id"] as? String, UUID(uuidString: id) != nil, let action = payload["action"] as? String else { return }
+  if action == "analyze" && analyzeTask != nil { reply(id, error: "当前已有分析正在进行。"); return }
+  let args = payload["args"] as? [String: Any] ?? [:]
+  let task = Task { @MainActor in do { let result = try await self.perform(action, args: args); self.reply(id, result: result) } catch { self.reply(id, error: error is CancellationError || (error as NSError).code == NSURLErrorCancelled ? "已取消本次分析，现有学习记录不受影响。" : error.localizedDescription) } }
+  if action == "analyze" && !analyzing { analyzeTask = task }
+ }
+ func perform(_ action: String, args: [String: Any]) async throws -> Any {
+  switch action {
+  case "ready": webReady = true; if let pdf = pendingPDF { pendingPDF = nil; event("pdfImported", ["id": pdf.id, "name": pdf.name, "pageCount": pdf.pageCount]) }; return auth.status()
+  case "saveState": guard let state = args["state"] as? String, state.utf8.count < 15_000_000, let data = state.data(using: .utf8), let object = try? jsonObject(data), object["courses"] is [[String: Any]] else { throw StudyError("学习记录格式无效。") }; try protectedWrite(data, to: directory.appendingPathComponent("study-state.json")); return ["saved": true]
+  case "choosePDF": choosePDF(); return ["opened": true]
+  case "showPDF": guard let id = args["id"] as? String, let page = args["page"] as? Int else { throw StudyError("原文页码无效。") }; try showPDF(id: id, page: page); return ["opened": true]
+  case "providers": return providers.profiles.map(\.metadata)
+  case "saveProvider": guard !analyzing else{throw StudyError("请等待分析完成再修改接口。")};return try providers.save(args)
+  case "showAnnotated": guard let id=args["courseID"] as? String else{throw StudyError("课程无效。")};try showAnnotated(courseID:id,blockID:args["blockID"] as? String);return ["opened":true]
+  case "exportAnnotated": guard let id=args["courseID"] as? String else{throw StudyError("课程无效。")};try exportAnnotated(courseID:id);return ["opened":true]
+  case "status": return auth.status()
+  case "signIn": guard !analyzing else { throw StudyError("分析期间请勿切换账号。") }; try await auth.signIn(newAccount: args["newAccount"] as? Bool ?? false); return auth.status()
+  case "cancelSignIn": auth.cancelSignIn(); return ["cancelled": true]
+  case "switchAccount": guard !analyzing, let id = args["id"] as? String else { throw StudyError("请等待分析完成再切换账号。") }; try auth.switchAccount(id); return auth.status()
+  case "signOut": guard !analyzing else { throw StudyError("请等待分析完成再退出。") }; try await auth.signOut(); return auth.status()
+  case "models": return try await auth.models()
+  case "usage": NSWorkspace.shared.open(URL(string: "https://chatgpt.com/settings/usage")!); return ["opened": true]
+  case "cancelAnalysis": analyzeTask?.cancel(); return ["cancelled": true]
+  case "analyze":
+   guard !analyzing else { throw StudyError("当前已有分析正在进行。") }; analyzing = true; defer { analyzing = false; analyzeTask = nil }
+   guard let model = args["model"] as? String else { throw StudyError("请选择模型。") }; let title = args["title"] as? String ?? ""; let text = args["text"] as? String ?? ""; let documentID = args["documentID"] as? String; var pages = [LecturePage]()
+   let providerID=args["providerID"] as? String ?? "subscription"
+   let profile=providers.profiles.first{$0.id==providerID};guard providerID=="subscription" || profile != nil else{throw StudyError("所选 AI 接口不存在，请重新选择。")}
+   if profile==nil{_ = try await auth.accessToken()}
+   if let id = documentID { guard imports[id] != nil, let start = args["start"] as? Int, let end = args["end"] as? Int else { throw StudyError("请重新导入 PDF 并选择页码。") }; let pdfURL = directory.appendingPathComponent("PDFs/\(id).pdf"); event("progress", ["message": "正在本机读取 PDF…"])
+    pages = try await withCheckedThrowingContinuation { continuation in DispatchQueue.global(qos: .userInitiated).async { do { let result = try extractPDF(at: pdfURL, start: start, end: end) { current, total in Task { @MainActor in self.event("progress", ["message": "正在读取第 \(current) / \(total) 页，扫描页将自动识别文字…"]) } }; continuation.resume(returning: result) } catch { continuation.resume(throwing: error) } } }; try Task.checkCancellation()
+   }
+   event("progress", ["message": "正在读取完整原文结构，等待分析…"])
+   var result = try await groundedAnalyze(auth: auth, profile: profile, model: model, title: title, pages: pages, text: text, pdfURL: documentID.map{directory.appendingPathComponent("PDFs/\($0).pdf")}) { message in self.event("progress", ["message": message]) }; try Task.checkCancellation(); if let id = documentID { result["documentID"] = id; result["pageRange"] = pages.map(\.number) }; return result
+  default: throw StudyError("不支持的操作。")
+  }
+ }
+ func reply(_ id: String, result: Any? = nil, error: String? = nil) { var envelope: [String: Any] = ["id": id]; if let error { envelope["error"] = error } else { envelope["result"] = result ?? [:] }; if let data = try? JSONSerialization.data(withJSONObject: envelope), let json = String(data: data, encoding: .utf8) { web.evaluateJavaScript("window.studyReceive(\(json));", completionHandler: nil) } }
+ func event(_ name: String, _ data: [String: Any]) { guard web != nil, let bytes = try? JSONSerialization.data(withJSONObject: ["name": name, "data": data]), let json = String(data: bytes, encoding: .utf8) else { return }; web.evaluateJavaScript("window.studyEvent?.(\(json));", completionHandler: nil) }
+ func showAlert(_ text: String) { let alert = NSAlert(); alert.messageText = "课前"; alert.informativeText = text; alert.runModal() }
+}

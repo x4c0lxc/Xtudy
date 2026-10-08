@@ -1,0 +1,1 @@
+const{contextBridge,ipcRenderer,webUtils}=require('electron');contextBridge.exposeInMainWorld('lectureBridge',{initialState:ipcRenderer.sendSync('study-boot'),send(body){return ipcRenderer.invoke('study',body)},onEvent(callback){ipcRenderer.on('study-event',(_,event)=>callback(event))},pathForFile(file){return webUtils.getPathForFile(file)}});

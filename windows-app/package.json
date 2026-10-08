@@ -1,0 +1,52 @@
+{
+  "name": "lecture-study-windows",
+  "version": "0.3.3",
+  "private": true,
+  "description": "课前：英文PDF讲义预习",
+  "author": "Lecture Study",
+  "main": "src/main.cjs",
+  "scripts": {
+    "sync-ui": "node scripts/sync-ui.mjs",
+    "start": "electron .",
+    "test": "node --test test/*.test.mjs",
+    "dist:win": "npm run sync-ui && electron-builder --win --x64 --dir --publish never"
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.4.299",
+    "pdf-lib": "1.17.1",
+    "tesseract.js": "7.0.0"
+  },
+  "devDependencies": {
+    "electron": "44.7.0",
+    "electron-builder": "26.15.3",
+    "jsdom": "27.0.0"
+  },
+  "build": {
+    "appId": "com.eric.lecturestudy.windows",
+    "productName": "课前",
+    "directories": {
+      "output": "output"
+    },
+    "files": [
+      "src/**",
+      "ui/**",
+      "resources/**",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/**",
+      "resources/ocr/**"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false,
+      "artifactName": "LectureStudy-${version}-Windows-${arch}-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}
