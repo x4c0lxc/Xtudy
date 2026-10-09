@@ -11,3 +11,23 @@ function studyRender(value,inline=false){
 
 window.studyMarkdown=value=>studyRender(value);
 window.studyInline=value=>studyRender(value,true);
+
+/* Older analyses sometimes omit math delimiters in outline labels. Keep this
+   conservative repair local to labels; prose, code and explicit math stay intact. */
+window.studyLabelInline=value=>{
+ const protectedParts=[];let text=String(value??'').replace(/(```[\s\S]*?```|`[^`\n]*`|\$\$[\s\S]+?\$\$|\$[^$\n]+?\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\))/g,s=>{const n=protectedParts.push(s)-1;return `\uE000${n}\uE001`});
+ text=text.replace(/(?:\\lim|\blim)_\{[^}]+\}/g,formula=>{const tex=formula.replace(/^lim/,'\\lim').replace(/→/g,'\\to ').replace(/∞/g,'\\infty ');const n=protectedParts.push('$'+tex+'$')-1;return `\uE000${n}\uE001`});
+ // Split off ordinary English words, so formulas cannot swallow translations.
+ text=text.split(/(\b[A-Za-z]{2,}\b)/g).map(part=>{
+  if(/^[A-Za-z]{2,}$/.test(part))return part;
+  return part.replace(/[0-9A-Za-zα-ωΑ-Ω∞√][0-9A-Za-zα-ωΑ-Ω∞√{}()[\]_^²³⁴⁵⁶⁷⁸⁹⁰⁻⁺/.*+−=<>≤≥→|!\s-]*/g,run=>{
+   const formula=run.trimEnd();if(!/[_^²³⁴⁵⁶⁷⁸⁹⁰/→≤≥]/.test(formula))return run;
+   // Unbalanced fragments (e.g. after splitting a TeX command) stay literal.
+   if(['{}','()','[]'].some(pair=>[...formula].filter(c=>c===pair[0]).length!==[...formula].filter(c=>c===pair[1]).length))return run;
+   const tex=formula.replace(/→/g,'\\to ').replace(/∞/g,'\\infty ').replace(/−/g,'-').replace(/≤/g,'\\le ').replace(/≥/g,'\\ge ').replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g,c=>'^{'+ '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)+'}');
+   return '$'+tex+'$'+run.slice(formula.length);
+  });
+ }).join('');
+ text=text.replace(/\uE000(\d+)\uE001/g,(_,n)=>protectedParts[Number(n)]);
+ return studyRender(text,true);
+};

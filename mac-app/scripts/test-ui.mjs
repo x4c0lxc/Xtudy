@@ -6,7 +6,7 @@ const nodes=new Map(),sent=[],events={};
 const node=()=>({classList:{toggle(){},add(){},remove(){}},style:{},dataset:{},value:'',textContent:'',innerHTML:'',open:false,setAttribute(){},append(){},showModal(){this.open=true},close(){this.open=false}});
 const document={querySelector:s=>{if(!nodes.has(s))nodes.set(s,node());return nodes.get(s)},querySelectorAll:()=>[],addEventListener:(name,fn)=>{(events[name]??=[]).push(fn)},createElement:()=>node()};
 const window={webkit:{messageHandlers:{study:{postMessage:m=>sent.push(m)}}}};
-const context=vm.createContext({window,document,crypto:webcrypto,console,setTimeout,clearTimeout,archives:[],homeArchives:[],homeDocuments:{},uiSettings:{language:"中文"},studyMarkdown:s=>String(s),studyInline:s=>String(s)});
+const context=vm.createContext({window,document,crypto:webcrypto,console,setTimeout,clearTimeout,archives:[],homeArchives:[],homeDocuments:{},uiSettings:{language:"中文"},studyMarkdown:s=>String(s),studyInline:s=>String(s),studyLabelInline:s=>String(s)});
 vm.runInContext(readFileSync(new URL('../Resources/app.js',import.meta.url),'utf8'),context);
 assert.equal(nodes.get('#count').textContent,5);
 vm.runInContext('complete(0,true)',context);assert.equal(nodes.get('#progress').value,20);

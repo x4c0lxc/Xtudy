@@ -14,3 +14,10 @@ assert.equal(w.document.querySelectorAll('h2 .katex').length,2);
 assert.equal(w.document.querySelectorAll('h2 p').length,0);
 assert.ok(!w.studyInline('<img src=x onerror="alert(1)">').includes('onerror'));
 console.log('PASS: screenshot title renders fraction and interval inline, without paragraph nesting');
+for(const label of ['例2 证明 1/n^α 的极限为0','Example 2 Prove: lim_{n→∞} 1/n^α = 0, where α is a positive number.','例3：证明 3n²/(n²−3) 的极限为 3','例4：证明 q^n → 0（|q| < 1）']){
+ w.document.body.innerHTML=w.studyLabelInline(label);assert.ok(w.document.querySelector('.katex'),label);assert.equal(w.document.querySelector('.katex-error'),null,label);
+}
+w.document.body.innerHTML=w.studyLabelInline('Example 2 Prove: lim_{n→∞} 1/n^α = 0, where α is a positive number.');assert.ok(w.document.body.textContent.includes('where α is a positive number.'));assert.equal(w.document.querySelectorAll('.katex').length,2);
+assert.equal((w.studyLabelInline('例 $x^2$ 与 `q^n`').match(/class="katex"/g)||[]).length,1);
+assert.ok(!w.studyLabelInline('Example 12: ordinary English title').includes('class="katex"'));
+console.log('PASS: legacy outline powers, fractions, Unicode superscripts and limits; prose and code preserved');
