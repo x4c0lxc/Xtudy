@@ -13,7 +13,7 @@ files={f'Xtudy-{version}-Windows-x64-Setup.exe':win/f'Xtudy-{version}-Windows-x6
 assert all(p.is_file() for p in files.values()),'Build both applications and generate signed appcast first.'
 output=root/'output';output.mkdir(exist_ok=True)
 sums=output/f'SHA256SUMS-{version}.txt';sums.write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+name+'\n' for name,p in files.items()));files['SHA256SUMS.txt']=sums
-notes=output/f'release-{version}.md';notes.write_text(f'Xtudy {version}：修复原文分段相邻范围衔接失败：模型只选择板块起点，程序从下一起点计算连续终点并覆盖所选原文结尾，不再要求模型同时计算 start/end。保留未知、重复、乱序起点校验及原文完整性校验。包含 0.7.5 的讲解格式纠错、Windows 语言及安装目录选择、卸载程序 CRC 修复。\n\nWindows 10/11 x64 / Mac Apple Silicon。更新保留学习记录和 AI 配置。0.3.x 用户需要手动安装一次支持更新的版本。\n\nWindows 安装包、Mac DMG、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未进行商业代码签名，Mac 尚未 Apple 公证。\n')
+notes=output/f'release-{version}.md';notes.write_text(f'Xtudy {version}：在知识点标题下方、讲解之前内嵌本地 PDF 原文画面。保留公式、图表与排版，支持跨页切换、本板块／整页切换和放大。已有明确页码的旧资料可显示整页原文；无页码资料保留文字与原文入口。原文预览不调用 AI。保留 0.7.6 的完整分段校验和 Windows 安装／卸载修复。\n\nWindows 10/11 x64 / Mac Apple Silicon。更新保留学习记录和 AI 配置。Windows 已完成构建及自动检查，尚未在真实 Windows 设备执行安装测试。\n\n安装包、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未商业代码签名，Mac 尚未 Apple 公证。\n')
 probe=subprocess.run([cli,'release','view','v'+version,'--repo',repo,'--json','apiUrl,isDraft'],capture_output=True,text=True)
 if probe.returncode:
  gh('release','create','v'+version,'--repo',repo,'--title','Xtudy '+version,'--notes-file',str(notes),'--target','main','--draft')

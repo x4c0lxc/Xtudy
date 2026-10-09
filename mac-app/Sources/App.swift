@@ -79,6 +79,7 @@ final class StudyWebView: WKWebView {
     let date=pdf.importedAt ?? (attrs[.creationDate] as? Date ?? Date.distantPast).timeIntervalSince1970 * 1000
     return ["id":pdf.id,"name":pdf.name,"pageCount":pdf.pageCount,"importedAt":date]
    };return rows.sorted{($0["importedAt"] as? Double ?? 0)>($1["importedAt"] as? Double ?? 0)}
+  case "sourcePreview": return try sourcePreview(args)
   case "pdfCover":
    guard let id=args["id"] as? String,UUID(uuidString:id) != nil,imports[id] != nil,let document=PDFDocument(url:directory.appendingPathComponent("PDFs/\(id).pdf")),let page=document.page(at:0),let tiff=page.thumbnail(of:NSSize(width:540,height:720),for:.cropBox).tiffRepresentation,let image=NSBitmapImageRep(data:tiff),let data=image.representation(using:.jpeg,properties:[.compressionFactor:0.82]) else{throw StudyError("无法读取PDF封面。")};return ["image":"data:image/jpeg;base64,"+data.base64EncodedString()]
   case "renameArchive":
