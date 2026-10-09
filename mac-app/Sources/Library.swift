@@ -41,3 +41,13 @@ func deleteLibraryItem(root:URL,kind:String,id:String)throws->(state:[String:Any
  do {for (index,path) in paths.enumerated(){let original=root.appendingPathComponent(path).standardizedFileURL;guard original.path.hasPrefix(root.standardizedFileURL.path+"/") else{throw StudyError("本地文件范围无效。")};if fm.fileExists(atPath:original.path){let target=stage.appendingPathComponent(String(index));try fm.moveItem(at:original,to:target);moved.append((original,target))}};try saveLibraryState(next,data:JSONSerialization.data(withJSONObject:next),root:root);try protectedWrite(JSONEncoder().encode(imports),to:indexURL)}catch{for (original,target) in moved.reversed(){try fm.createDirectory(at:original.deletingLastPathComponent(),withIntermediateDirectories:true);try fm.moveItem(at:target,to:original)};try saveLibraryState(old,data:JSONSerialization.data(withJSONObject:old),root:root);try protectedWrite(JSONEncoder().encode(oldImports),to:indexURL);try? fm.removeItem(at:stage);throw error}
  var warning:String?;do{try fm.removeItem(at:stage)}catch{warning="记录已删除，部分本地文件清理失败，请检查保存目录权限。"};return(next,imports,warning)
 }
+
+func renameLibraryArchive(root:URL,kind:String,id:String,name:String)throws->[String:Any] {
+ let name=name.trimmingCharacters(in:.whitespacesAndNewlines);guard UUID(uuidString:id) != nil,["archive","dictionary"].contains(kind),!name.isEmpty,name.count<=80 else{throw StudyError("归档名称无效。")}
+ let fm=FileManager.default,old=try jsonObject(Data(contentsOf:root.appendingPathComponent("study-state.json"))),key=kind=="archive" ? "archives" : "dictionaries";var next=old,list=old[key] as? [[String:Any]] ?? []
+ guard let index=list.firstIndex(where:{$0["id"] as? String==id}) else{throw StudyError("归档不存在。")};let parent=list[index]["parentID"] as? String
+ guard !list.contains(where:{$0["id"] as? String != id && $0["parentID"] as? String==parent && ($0["name"] as? String)?.lowercased()==name.lowercased()}) else{throw StudyError("同一目录下已有同名归档。")}
+ func folder(_ state:[String:Any])throws->String {if kind=="archive"{return try libraryArchiveLayout(state).folders[index]};guard let found=try libraryDictionaryLayout(state).first(where:{$0.1["id"] as? String==id}) else{throw StudyError("词典归档不存在。")};return found.0}
+ let from=root.appendingPathComponent(try folder(old));list[index]["name"]=name;next[key]=list;let to=root.appendingPathComponent(try folder(next));var moved=false
+ do {if from.path != to.path{try fm.moveItem(at:from,to:to);moved=true};try saveLibraryState(next,data:JSONSerialization.data(withJSONObject:next),root:root);return next}catch{if moved{try fm.moveItem(at:to,to:from)};try saveLibraryState(old,data:JSONSerialization.data(withJSONObject:old),root:root);throw error}
+}
