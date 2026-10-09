@@ -1,6 +1,6 @@
 {
   "name": "lecture-study-windows",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "private": true,
   "description": "课前：英文PDF讲义预习",
   "author": "Lecture Study",
@@ -12,8 +12,9 @@
     "dist:win": "npm run sync-ui && electron-builder --win --x64 --dir --publish never"
   },
   "dependencies": {
-    "pdfjs-dist": "6.4.299",
+    "electron-updater": "^6.8.9",
     "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.4.299",
     "tesseract.js": "7.0.0"
   },
   "devDependencies": {
@@ -47,6 +48,14 @@
       "oneClick": true,
       "perMachine": false,
       "deleteAppDataOnUninstall": false
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "x4c0lxc",
+        "repo": "lecture-study-releases",
+        "releaseType": "release"
+      }
+    ]
   }
 }

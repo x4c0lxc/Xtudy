@@ -1,4 +1,5 @@
 import AppKit
+import Sparkle
 import WebKit
 import PDFKit
 import UniformTypeIdentifiers
@@ -11,10 +12,13 @@ final class StudyWebView: WKWebView {
  override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []; guard let url = urls.first(where: { $0.pathExtension.lowercased() == "pdf" }) else { return false }; onPDFDrop?(url); return true }
 }
 
-@MainActor final class StudyApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+@MainActor final class StudyApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate, SPUUpdaterDelegate {
+ var updaterController: SPUStandardUpdaterController!
  var providers: ProviderStore!; var annotationWindow: NSWindow?; var annotationPDF: AnnotatedPDFView?; var annotationWeb: WKWebView?; var annotationCourse: [String:Any]?; var annotationJSON: String?; var window: NSWindow!; var web: StudyWebView!; var auth: ChatGPTAuth!; var directory: URL!; var resources: URL!; var imports = [String: ImportedPDF](); var pdfWindow: NSWindow?; var pdfView: PDFView?; var analyzeTask: Task<Void, Never>?; var analyzing = false; var webReady = false; var pendingPDF: ImportedPDF?
  func applicationDidFinishLaunching(_ notification: Notification) {
   do { directory = try appDirectory(); auth = try ChatGPTAuth(directory: directory); providers = try ProviderStore(directory: directory); resources = Bundle.main.resourceURL!; let importURL = directory.appendingPathComponent("pdf-index.json"); if let data = try? Data(contentsOf: importURL) { imports = try JSONDecoder().decode([String: ImportedPDF].self, from: data) }; try FileManager.default.createDirectory(at: directory.appendingPathComponent("PDFs"), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) } catch { showAlert("无法读取本机学习记录：\(error.localizedDescription)"); NSApp.terminate(nil); return }
+  updaterController = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: nil)
+  DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in self?.updaterController.updater.checkForUpdatesInBackground() }
   NSApp.setActivationPolicy(.regular); setupMenu()
   let config = WKWebViewConfiguration(); config.userContentController.add(self, name: "study"); config.preferences.javaScriptCanOpenWindowsAutomatically = false
   if let state = try? String(contentsOf: directory.appendingPathComponent("study-state.json"), encoding: .utf8), let data = try? JSONSerialization.data(withJSONObject: [state]), let encoded = String(data: data, encoding: .utf8) { config.userContentController.addUserScript(WKUserScript(source: "window.studySavedState=\(encoded)[0];", injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
@@ -26,12 +30,19 @@ final class StudyWebView: WKWebView {
  func applicationWillTerminate(_ notification: Notification) { analyzeTask?.cancel(); auth?.cancelSignIn() }
  func application(_ application: NSApplication, open urls: [URL]) { if let url = urls.first(where: { $0.pathExtension.lowercased() == "pdf" }) { importPDF(url) } }
  private func setupMenu() {
-  let menu = NSMenu(); let appItem = NSMenuItem(); menu.addItem(appItem); let appMenu = NSMenu(); appItem.submenu = appMenu; appMenu.addItem(withTitle: "关于课前", action: #selector(about), keyEquivalent: ""); appMenu.addItem(.separator()); appMenu.addItem(withTitle: "AI 与账号…", action: #selector(accountMenu), keyEquivalent: ",").target = self; appMenu.addItem(.separator()); appMenu.addItem(withTitle: "退出课前", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+  let menu = NSMenu(); let appItem = NSMenuItem(); menu.addItem(appItem); let appMenu = NSMenu(); appItem.submenu = appMenu; appMenu.addItem(withTitle: "关于课前", action: #selector(about), keyEquivalent: ""); appMenu.addItem(withTitle: "检查更新…", action: #selector(checkUpdates), keyEquivalent: "").target = self; appMenu.addItem(.separator()); appMenu.addItem(withTitle: "AI 与账号…", action: #selector(accountMenu), keyEquivalent: ",").target = self; appMenu.addItem(.separator()); appMenu.addItem(withTitle: "退出课前", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
   let file = NSMenuItem(); menu.addItem(file); let fileMenu = NSMenu(title: "文件"); file.submenu = fileMenu; fileMenu.addItem(withTitle: "导入 PDF…", action: #selector(choosePDF), keyEquivalent: "o").target = self
   let edit = NSMenuItem(); menu.addItem(edit); let editMenu = NSMenu(title: "编辑"); edit.submenu = editMenu; editMenu.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z"); editMenu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x"); editMenu.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v"); editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
   let view = NSMenuItem(); menu.addItem(view); let viewMenu = NSMenu(title: "显示"); view.submenu = viewMenu; viewMenu.addItem(withTitle: "放大文字", action: #selector(zoomIn), keyEquivalent: "+").target = self; viewMenu.addItem(withTitle: "缩小文字", action: #selector(zoomOut), keyEquivalent: "-").target = self; NSApp.mainMenu = menu
  }
- @objc func about() { NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "课前", .applicationVersion: "0.3.0", .credits: NSAttributedString(string: "英文 PDF 讲义 · 中文预习 · ChatGPT 订阅登录")]) }
+ @objc func checkUpdates() { updaterController.checkForUpdates(nil) }
+ func updaterShouldPromptForPermissionToCheck(forUpdates updater: SPUUpdater) -> Bool { false }
+ func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) { event("updateStatus", ["stage":"downloading", "message":"发现新版本，正在自动下载…"]) }
+ func updater(_ updater: SPUUpdater, didDownloadUpdate item: SUAppcastItem) { event("updateStatus", ["stage":"ready", "message":"更新已下载，退出应用时自动安装"]) }
+ func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem, immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool { event("updateStatus", ["stage":"ready", "message":"更新已下载，退出应用时自动安装"]); return true }
+ func updaterDidNotFindUpdate(_ updater: SPUUpdater) { event("updateStatus", ["stage":"current", "message":"当前已是最新版本"]) }
+ func updater(_ updater: SPUUpdater, didAbortWithError error: Error) { event("updateStatus", ["stage":"error", "message":"暂时无法检查或下载更新，稍后自动重试"]) }
+ @objc func about() { NSApp.orderFrontStandardAboutPanel(options: [.applicationName: "课前", .applicationVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "未知版本", .credits: NSAttributedString(string: "英文 PDF 讲义 · 中文预习 · ChatGPT 订阅登录")]) }
  @objc func accountMenu() { event("openAccounts", [:]) }
  @objc func zoomIn() { web.pageZoom = min(2, web.pageZoom + 0.1) }
  @objc func zoomOut() { web.pageZoom = max(0.8, web.pageZoom - 0.1) }
@@ -55,6 +66,8 @@ final class StudyWebView: WKWebView {
  }
  func perform(_ action: String, args: [String: Any]) async throws -> Any {
   switch action {
+  case "appInfo": return ["version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", "build": Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""]
+  case "checkUpdates": checkUpdates(); return ["stage":"checking", "message":"正在检查新版本…"]
   case "ready": webReady = true; if let pdf = pendingPDF { pendingPDF = nil; event("pdfImported", ["id": pdf.id, "name": pdf.name, "pageCount": pdf.pageCount]) }; return auth.status()
   case "saveState": guard let state = args["state"] as? String, state.utf8.count < 15_000_000, let data = state.data(using: .utf8), let object = try? jsonObject(data), object["courses"] is [[String: Any]] else { throw StudyError("学习记录格式无效。") }; try protectedWrite(data, to: directory.appendingPathComponent("study-state.json")); return ["saved": true]
   case "choosePDF": choosePDF(); return ["opened": true]

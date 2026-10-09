@@ -17,3 +17,8 @@
 **/ai-providers.json
 **/PDFs/
 **/ocr-cache/
+
+mac-app/vendor/Sparkle/
+
+**/__pycache__/
+*.pyc
