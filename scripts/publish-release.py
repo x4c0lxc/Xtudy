@@ -13,7 +13,7 @@ files={f'Xtudy-{version}-Windows-x64-Setup.exe':win/f'Xtudy-{version}-Windows-x6
 assert all(p.is_file() for p in files.values()),'Build both applications and generate signed appcast first.'
 output=root/'output';output.mkdir(exist_ok=True)
 sums=output/f'SHA256SUMS-{version}.txt';sums.write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+name+'\n' for name,p in files.items()));files['SHA256SUMS.txt']=sums
-notes=output/f'release-{version}.md';notes.write_text(f'Xtudy {version}：Windows 程序、安装器及卸载器采用 0.7.8 Mac 版图标，Mac 保留原图标。API 快捷配置和自定义配置保存成功后弹出“保存成功”；失败仍显示错误提示。保存成功表示配置写入本机，并非服务连通性测试。\n\nWindows 10/11 x64 / Mac Apple Silicon。更新保留学习记录和 AI 配置。Windows 已完成构建、图标资源及安装包完整性检查，尚未在真实 Windows 设备执行安装测试。\n\n安装包、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未商业代码签名，Mac 尚未 Apple 公证。\n')
+notes=output/f'release-{version}.md';notes.write_text(f'Xtudy {version}：预习“原文讲义”内嵌整份 PDF，固定左右各半分栏，左侧原文、右侧批注。点击蓝色原文范围后显示对应讲解，默认裁去空白边距，正文适应左侧宽度。支持查看整页、页码跳转、翻页、放大及缩放比例显示，两侧独立滚动。“原文批注”和“查看原文”直接跳转应用内阅读器。PPT 资料需先导出为 PDF，目前不直接导入 .pptx。\n\nWindows 10/11 x64 / Mac Apple Silicon。更新保留学习记录和 AI 配置。Windows 已完成构建及自动检查，尚未在真实 Windows 设备执行安装测试。\n\n安装包、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未商业代码签名，Mac 尚未 Apple 公证。\n')
 probe=subprocess.run([cli,'release','view','v'+version,'--repo',repo,'--json','apiUrl,isDraft'],capture_output=True,text=True)
 if probe.returncode:
  gh('release','create','v'+version,'--repo',repo,'--title','Xtudy '+version,'--notes-file',str(notes),'--target','main','--draft')
