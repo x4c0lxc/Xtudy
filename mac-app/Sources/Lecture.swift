@@ -14,7 +14,7 @@ func pageRaster(_ page: PDFPage) throws -> CGImage {
 }
 func extractPDF(at url: URL, start: Int, end: Int, progress: @escaping (Int, Int) -> Void) throws -> [LecturePage] {
  guard let document = PDFDocument(url: url), !document.isLocked else { throw StudyError("PDF 无法打开或受密码保护，请先解锁。") }
- guard start >= 1, end >= start, end <= document.pageCount, end - start < 20 else { throw StudyError("请选择有效页码，每次最多分析 20 页。") }
+ guard start >= 1, end >= start, end <= document.pageCount else { throw StudyError("请选择有效页码范围。") }
  var pages = [LecturePage]()
  for index in (start - 1)..<end {
   try autoreleasepool {

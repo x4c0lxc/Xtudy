@@ -22,3 +22,6 @@ mac-app/vendor/Sparkle/
 
 **/__pycache__/
 *.pyc
+**/LectureStudyLibrary/
+**/library-location.json
+**/archive-manifest.json

@@ -8,7 +8,7 @@ struct AIProfile: Codable {
  init(directory: URL) throws { url=directory.appendingPathComponent("ai-providers.json"); profiles=(try? JSONDecoder().decode([AIProfile].self,from:Data(contentsOf:url))) ?? [] }
  func save(_ args: [String:Any]) throws -> [String:Any] {
   let id=args["id"] as? String ?? UUID().uuidString.lowercased(); guard UUID(uuidString:id) != nil else { throw StudyError("接口标识无效。") }
-  let old=profiles.first{$0.id==id}; let key=args["apiKey"] as? String ?? ""
+  let old=profiles.first{$0.id==id}; let key=(args["apiKey"] as? String ?? "").trimmingCharacters(in:.whitespacesAndNewlines).replacingOccurrences(of:"(?i)^Bearer\\s+",with:"",options:.regularExpression)
   let p=AIProfile(id:id,name:args["name"] as? String ?? "",endpoint:args["endpoint"] as? String ?? "",apiKey:key.isEmpty ? old?.apiKey ?? "" : key,model:args["model"] as? String ?? "",protocolName:args["protocol"] as? String ?? "chat",images:args["images"] as? Bool ?? true)
   guard !p.name.isEmpty,!p.model.isEmpty,["chat","responses","agent"].contains(p.protocolName), p.endpoint.count<2000,p.apiKey.count<10000 else {throw StudyError("请填写接口名称、模型和有效协议。")}; _=try endpointURL(p.endpoint)
   profiles.removeAll{$0.id==id};profiles.append(p);try protectedWrite(JSONEncoder().encode(profiles),to:url);return p.metadata
@@ -26,6 +26,7 @@ func parseAIJSON(_ text:String) throws -> [String:Any] {var s=text.trimmingChara
  if proto=="chat" {let parts=filtered.map{c -> [String:Any] in if c["type"] as? String == "input_image" {return ["type":"image_url","image_url":["url":c["image_url"]!]]};return ["type":"text","text":c["text"] ?? ""]};body=["model":chosen,"messages":[["role":"system","content":instructions],["role":"user","content":parts]],"stream":false]}
  else if proto=="agent" {body=["version":1,"model":chosen,"instructions":instructions,"input":filtered,"output_format":"json"]}
  else {body=["model":chosen,"instructions":instructions,"input":[["role":"user","content":filtered]],"store":false,"stream":profile==nil]}
+ if proto=="chat",profile != nil {let host=url.host ?? "";if (host=="api.deepseek.com" && chosen=="deepseek-flash") || (host=="open.bigmodel.cn" && chosen=="glm-4.7-flash") || (host=="api.moonshot.cn" && chosen=="kimi-k2.6") {body["max_tokens"]=16384;body["thinking"]=["type":"disabled"]};if host=="dashscope.aliyuncs.com" && chosen=="qwen-plus"{body["max_tokens"]=16384;body["enable_thinking"]=false}}
  request.httpBody=try JSONSerialization.data(withJSONObject:body)
  if profile != nil {
   let (data,response)=try await URLSession.shared.data(for:request);guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else {throw StudyError("AI 接口返回错误（\((response as? HTTPURLResponse)?.statusCode ?? 0)），请检查地址、密钥、模型和图像支持。")};guard data.count<8_000_000 else{throw StudyError("接口返回内容过大。")};let object=try jsonObject(data)
