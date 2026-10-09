@@ -19,7 +19,9 @@ if probe.returncode:
  gh('release','create','v'+version,'--repo',repo,'--title','课前 '+version,'--notes-file',str(notes),'--target','main','--draft')
  probe=subprocess.run([cli,'release','view','v'+version,'--repo',repo,'--json','apiUrl,isDraft'],check=True,capture_output=True,text=True)
 info=json.loads(probe.stdout)
-assert info['isDraft'],'Refusing to overwrite an already published release.'
+refresh_docs='--refresh-docs' in sys.argv
+assert info['isDraft'] or refresh_docs,'Refusing to overwrite an already published release.'
+if refresh_docs:files={k:v for k,v in files.items() if k in ('UserGuide-zh-CN.md','SHA256SUMS.txt')}
 release={'id':info['apiUrl'].rsplit('/',1)[-1]}
 token=gh('auth','token')
 for name,p in files.items():
@@ -33,4 +35,5 @@ for name,p in files.items():
  a=json.loads(result.stdout);assert a['name']==name and a['size']==p.stat().st_size and a['digest']=='sha256:'+hashlib.sha256(p.read_bytes()).hexdigest()
  print('Verified upload:',name,flush=True)
 if '--publish' in sys.argv:print(gh('release','edit','v'+version,'--repo',repo,'--draft=false','--latest'))
+elif refresh_docs:print('Updated user guide and checksums; installer and update manifests retained.')
 else:print('Draft uploaded; review before publishing.')
