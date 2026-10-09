@@ -1,6 +1,6 @@
 {
   "name": "lecture-study-windows",
-  "version": "0.7.4",
+  "version": "0.7.5",
   "private": true,
   "description": "Xtudy：PDF资料预习与词典",
   "author": "Lecture Study",
@@ -45,9 +45,17 @@
       "artifactName": "Xtudy-${version}-Windows-${arch}-Setup.${ext}"
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
       "perMachine": false,
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "allowToChangeInstallationDirectory": true,
+      "displayLanguageSelector": true,
+      "installerLanguages": [
+        "zh_CN",
+        "en_US"
+      ],
+      "uninstallDisplayName": "Xtudy ${version}",
+      "include": "build/installer.nsh"
     },
     "publish": [
       {
@@ -56,6 +64,8 @@
         "repo": "lecture-study-releases",
         "releaseType": "release"
       }
-    ]
+    ],
+    "beforePack": "scripts/nsis-integrity.cjs",
+    "afterAllArtifactBuild": "scripts/verify-installer.cjs"
   }
 }

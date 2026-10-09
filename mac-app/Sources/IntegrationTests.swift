@@ -54,3 +54,22 @@ import PDFKit
  do{_ = try await planSourceWithRepair(anchors:anchors,planning:[],progress:{_ in}){_ in calls+=1;throw StudyError("401")};throw StudyError("未抛出认证错误")}catch{try require(calls==1 && error.localizedDescription=="401","错误重试了认证失败")}
  print("PASS: bounded source-plan repair, precise feedback, full source retention, transport failure isolation")
 }
+
+@MainActor func explanationRepairTest() async throws {
+ let item:[String:Any]=["title":"正文","summary":"概述","explanation":"依据原文讲解","quote":NSNull(),"difficulty":""]
+ let good:[String:Any]=["sections":[["items":[item]]],"terms":[]]
+ let normalized=try validateExplanation(good,native:false);try require(normalized.item["en"] as? String=="" && normalized.item["quote"] as? String=="","空可选字段兼容失败")
+ var n=0
+ let fixed=try await explanationWithRepair(content:[["type":"input_text","text":"original"]],label:"证明",native:false,progress:{_ in}){input in
+  n+=1;try require(input.first?["text"] as? String=="original","讲解纠错丢失原文")
+  if n==1{var bad=item;bad.removeValue(forKey:"explanation");return ["sections":[["items":[bad]]]]}
+  try require((input.last?["text"] as? String ?? "").contains("item.explanation"),"未反馈缺失字段");return good
+ }
+ try require(n==2 && fixed.item["explanation"] as? String=="依据原文讲解","讲解纠错失败")
+ n=0;_ = try await explanationWithRepair(content:[],label:"证明",native:false,progress:{_ in}){_ in n+=1;if n==1{throw AIOutputFormatError(message:"bad JSON")};return good};try require(n==2,"JSON纠错失败")
+ n=0;do{_ = try await explanationWithRepair(content:[],label:"证明",native:false,progress:{_ in}){_ in n+=1;return [:]};throw StudyError("接受了无效讲解")}catch{try require(n==3 && error.localizedDescription.contains("纠错两次"),"讲解重试未正确停止")}
+ n=0;do{_ = try await explanationWithRepair(content:[],label:"证明",native:false,progress:{_ in}){_ in n+=1;throw StudyError("401")};throw StudyError("未抛出认证错误")}catch{try require(n==1 && error.localizedDescription=="401","错误重试认证失败")}
+ try expectFailure{_ = try validateExplanation(["sections":[["items":[item]],["items":[item]]]],native:false)}
+ var native=item;native["needsAnnotation"]=1;try expectFailure{_ = try validateExplanation(["sections":[["items":[native]]]],native:true)}
+ print("PASS: explanation schema repair, JSON repair, optional null fields, bounded retries, transport failure isolation")
+}

@@ -17,7 +17,8 @@ struct AIProfile: Codable {
 func endpointURL(_ value:String) throws -> URL {
  guard let url=URL(string:value),let host=url.host,!host.isEmpty,url.user==nil,url.password==nil,url.fragment==nil,url.scheme=="https" || (url.scheme=="http" && ["localhost","127.0.0.1","[::1]","::1"].contains(host)) else {throw StudyError("请输入完整 HTTPS 接口地址；本机接口可使用 HTTP。")};return url
 }
-func parseAIJSON(_ text:String) throws -> [String:Any] {var s=text.trimmingCharacters(in:.whitespacesAndNewlines);if s.hasPrefix("```"){s=s.components(separatedBy:"\n").dropFirst().dropLast().joined(separator:"\n")};return try jsonObject(Data(s.utf8))}
+struct AIOutputFormatError: LocalizedError {let message:String;var errorDescription:String?{message}}
+func parseAIJSON(_ text:String) throws -> [String:Any] {var s=text.trimmingCharacters(in:.whitespacesAndNewlines);if s.hasPrefix("```"){s=s.components(separatedBy:"\n").dropFirst().dropLast().joined(separator:"\n")};do{return try jsonObject(Data(s.utf8))}catch{throw AIOutputFormatError(message:"AI 返回的 JSON 格式不完整，请使用有效 JSON 并正确转义 LaTeX 反斜杠。")}}
 @MainActor func invokeAI(auth: ChatGPTAuth,profile:AIProfile?,model:String,instructions:String,content:[[String:Any]],progress:@escaping(String)->Void) async throws -> [String:Any] {
  let instructions=instructions+(profile?.images==false ? "\n当前接口未接收任何图像，只能依据文本。文本层缺失或断裂的公式、图表必须说明无法核对，不得声称已经阅读图像。" : "");let proto=profile?.protocolName ?? "responses";let key=try await (profile == nil ? auth.accessToken() : apiToken(profile!));let url=try profile.map{try endpointURL($0.endpoint)} ?? URL(string:"https://api.openai.com/v1/responses")!
  var request=URLRequest(url:url);request.httpMethod="POST";request.timeoutInterval=600;request.setValue("application/json",forHTTPHeaderField:"Content-Type");if !key.isEmpty{request.setValue("Bearer "+key,forHTTPHeaderField:"Authorization")}
