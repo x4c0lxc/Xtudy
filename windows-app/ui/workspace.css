@@ -10,3 +10,5 @@
 .source-preview-tools{display:flex;align-items:center;gap:8px;padding:12px;flex-wrap:wrap}.source-preview-tools strong{margin-right:auto;font-size:14px}.source-preview-tools button,.source-preview-tools select{font:inherit;font-size:12px;padding:7px 10px;border-radius:8px}.source-preview-status{padding:0 12px 10px;font-size:12px;color:#7e8ba2}.source-preview-image{max-height:620px;overflow:auto;background:#fff}.source-preview-image img{display:block;width:100%;height:auto}.source-preview-image img[hidden]{display:none}.source-preview-zoom .source-preview-image img{width:160%;max-width:none}
 /* Let flex labels shrink, and wrap prose without stretching the outline. */
 .item>button[data-select]{min-width:0;max-width:100%;overflow:hidden}.item-title,.item-en{overflow-wrap:anywhere;white-space:normal;line-height:1.55}.item-title .katex,.item-en .katex{font-size:1em}.item-title .katex-html,.item-en .katex-html{white-space:normal}.item-title .katex .base,.item-en .katex .base{max-width:100%}.item{min-width:0}
+
+.provider-saved-dialog{width:min(360px,calc(100% - 32px));padding:28px}.provider-saved-dialog .dialog-actions{justify-content:flex-end}

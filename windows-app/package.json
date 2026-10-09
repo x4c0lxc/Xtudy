@@ -1,6 +1,6 @@
 {
   "name": "lecture-study-windows",
-  "version": "0.7.8",
+  "version": "0.7.9",
   "private": true,
   "description": "Xtudy：PDF资料预习与词典",
   "author": "Lecture Study",
@@ -41,8 +41,9 @@
     "npmRebuild": false,
     "win": {
       "target": "nsis",
-      "signAndEditExecutable": false,
-      "artifactName": "Xtudy-${version}-Windows-${arch}-Setup.${ext}"
+      "artifactName": "Xtudy-${version}-Windows-${arch}-Setup.${ext}",
+      "signExecutable": false,
+      "icon": "resources/icon.ico"
     },
     "nsis": {
       "oneClick": false,
@@ -55,7 +56,10 @@
         "en_US"
       ],
       "uninstallDisplayName": "Xtudy ${version}",
-      "include": "build/installer.nsh"
+      "include": "build/installer.nsh",
+      "installerIcon": "resources/icon.ico",
+      "uninstallerIcon": "resources/icon.ico",
+      "installerHeaderIcon": "resources/icon.ico"
     },
     "publish": [
       {
