@@ -4,7 +4,7 @@ import Vision
 import AppKit
 
 struct LecturePage { let number: Int; let text: String; let image: String; let ocr: Bool; var ocrLines: [SourceLine] = [] }
-struct ImportedPDF: Codable { let id: String; let name: String; let pageCount: Int; var importedAt: Double? = nil }
+struct ImportedPDF: Codable { let id: String; let name: String; let pageCount: Int; var importedAt: Double? = nil; var analyzed: Bool? = nil }
 func pageRaster(_ page: PDFPage) throws -> CGImage {
  let bounds = page.bounds(for: .mediaBox); guard bounds.width > 0 && bounds.height > 0 else { throw StudyError("PDF 页面尺寸无效。") }
  let scale = min(2.2, 1800 / max(bounds.width, bounds.height)); let w = max(1, Int(bounds.width * scale)), h = max(1, Int(bounds.height * scale))

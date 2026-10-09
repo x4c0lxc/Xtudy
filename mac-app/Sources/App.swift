@@ -72,7 +72,9 @@ final class StudyWebView: WKWebView {
   case "deleteArchive":
    guard !analyzing else{throw StudyError("请等待当前分析完成。")};guard pdfWindow?.isVisible != true,annotationWindow?.isVisible != true else{throw StudyError("请先关闭原文窗口再删除归档。")};guard let kind=args["kind"] as? String,let target=args["id"] as? String else{throw StudyError("删除目标无效。")};let deleted=try deleteLibraryItem(root:directory,kind:kind,id:target);imports=deleted.imports;var response:[String:Any]=["state":deleted.state,"documentIDs":Array(imports.keys)];if let warning=deleted.warning{response["warning"]=warning};return response
   case "recentDocuments":
-   let rows:[[String:Any]]=imports.values.compactMap { pdf in
+   let saved=(try? jsonObject(Data(contentsOf:directory.appendingPathComponent("study-state.json")))) ?? [:]
+   let visible=visibleLibraryImports(imports,state:saved)
+   let rows:[[String:Any]]=visible.compactMap { pdf in
     let file=directory.appendingPathComponent("PDFs/\(pdf.id).pdf");guard let attrs=try? FileManager.default.attributesOfItem(atPath:file.path) else{return nil}
     let date=pdf.importedAt ?? (attrs[.creationDate] as? Date ?? Date.distantPast).timeIntervalSince1970 * 1000
     return ["id":pdf.id,"name":pdf.name,"pageCount":pdf.pageCount,"importedAt":date]
@@ -84,7 +86,7 @@ final class StudyWebView: WKWebView {
   case "libraryInfo": return ["path":directory.path]
   case "chooseLibrary":
    guard !analyzing else{throw StudyError("请等待当前分析完成。")};if pdfWindow?.isVisible==true || annotationWindow?.isVisible==true{throw StudyError("请先关闭原文窗口再移动资料目录。")};let panel=NSOpenPanel();panel.title="选择资料归档保存目录";panel.canChooseDirectories=true;panel.canChooseFiles=false;panel.canCreateDirectories=true;guard panel.runModal() == .OK,let selected=panel.url else{return ["canceled":true]};directory=try relocateLibrary(root:directory,base:credentialsDirectory,selected:selected);return ["path":directory.path]
-  case "saveState": guard let state = args["state"] as? String, state.utf8.count < 15_000_000, let data = state.data(using: .utf8), let object = try? jsonObject(data), object["courses"] is [[String: Any]] else { throw StudyError("学习记录格式无效。") }; try saveLibraryState(object,data:data,root:directory); return ["saved": true]
+  case "saveState": guard let state = args["state"] as? String, state.utf8.count < 15_000_000, let data = state.data(using: .utf8), let object = try? jsonObject(data), object["courses"] is [[String: Any]] else { throw StudyError("学习记录格式无效。") }; try saveLibraryState(object,data:data,root:directory);let live=Set((object["courses"] as? [[String:Any]] ?? []).compactMap{$0["documentID"] as? String});var changed=false;for id in Array(imports.keys) where live.contains(id) && imports[id]?.analyzed != true{imports[id]?.analyzed=true;changed=true};if changed{try protectedWrite(JSONEncoder().encode(imports),to:directory.appendingPathComponent("pdf-index.json"))}; return ["saved": true]
   case "choosePDF": choosePDF(); return ["opened": true]
   case "showPDF": guard let id = args["id"] as? String, let page = args["page"] as? Int else { throw StudyError("原文页码无效。") }; try showPDF(id: id, page: page); return ["opened": true]
   case "providers": return providers.profiles.map(\.metadata)

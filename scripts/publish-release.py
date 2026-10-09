@@ -13,7 +13,7 @@ files={f'LectureStudy-{version}-Windows-x64-Setup.exe':win/f'LectureStudy-{versi
 assert all(p.is_file() for p in files.values()),'Build both applications and generate signed appcast first.'
 output=root/'output';output.mkdir(exist_ok=True)
 sums=output/f'SHA256SUMS-{version}.txt';sums.write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+name+'\n' for name,p in files.items()));files['SHA256SUMS.txt']=sums
-notes=output/f'release-{version}.md';notes.write_text(f'课前 {version}：按模式切换的侧栏、独立主页归档、PDF 首页封面与近期导入卡片，以及归档重命名和本地文件夹同步修改，保留联网自动更新。\n\nWindows 10/11 x64 / Mac Apple Silicon。更新保留学习记录和 AI 配置。0.3.x 用户需要手动安装一次支持更新的版本。\n\nWindows 安装包、Mac DMG、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未进行商业代码签名，Mac 尚未 Apple 公证。\n')
+notes=output/f'release-{version}.md';notes.write_text(f'课前 {version}：主页预习与词典快捷入口、词条右键删除与颜色标记，并修复已删除导入资料出现在主页的问题，保留联网自动更新。\n\nWindows 10/11 x64 / Mac Apple Silicon。更新保留学习记录和 AI 配置。0.3.x 用户需要手动安装一次支持更新的版本。\n\nWindows 安装包、Mac DMG、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未进行商业代码签名，Mac 尚未 Apple 公证。\n')
 probe=subprocess.run([cli,'release','view','v'+version,'--repo',repo,'--json','apiUrl,isDraft'],capture_output=True,text=True)
 if probe.returncode:
  gh('release','create','v'+version,'--repo',repo,'--title','课前 '+version,'--notes-file',str(notes),'--target','main','--draft')

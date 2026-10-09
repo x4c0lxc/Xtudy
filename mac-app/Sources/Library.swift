@@ -51,3 +51,8 @@ func renameLibraryArchive(root:URL,kind:String,id:String,name:String)throws->[St
  let from=root.appendingPathComponent(try folder(old));list[index]["name"]=name;next[key]=list;let to=root.appendingPathComponent(try folder(next));var moved=false
  do {if from.path != to.path{try fm.moveItem(at:from,to:to);moved=true};try saveLibraryState(next,data:JSONSerialization.data(withJSONObject:next),root:root);return next}catch{if moved{try fm.moveItem(at:to,to:from)};try saveLibraryState(old,data:JSONSerialization.data(withJSONObject:old),root:root);throw error}
 }
+
+func visibleLibraryImports(_ imports:[String:ImportedPDF],state:[String:Any])->[ImportedPDF] {
+ let live=Set((state["courses"] as? [[String:Any]] ?? []).compactMap{$0["documentID"] as? String})
+ return imports.values.filter{live.contains($0.id) || ($0.importedAt?.isFinite==true && $0.analyzed != true)}
+}
