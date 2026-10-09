@@ -13,20 +13,28 @@ func mergeSourceRange(_ anchors:[SourceBlock],start:Int,end:Int,label:String) ->
  return SourceBlock(id:anchors[start].id,label:label,kind:"semantic",parts:parts)
 }
 func validateSourcePlan(_ plan:[String:Any],anchors:[SourceBlock]) throws -> [SourceBlock] {
- guard let ranges=plan["blocks"] as? [[String:Any]],!ranges.isEmpty,ranges.count<=80 else{throw StudyError("blocks 必须包含 1–80 个有效板块。")}
- let indices=Dictionary(uniqueKeysWithValues:anchors.enumerated().map{($0.element.id,$0.offset)});var blocks=[SourceBlock](),expected=0
+ guard let ranges=plan["blocks"] as? [[String:Any]],!ranges.isEmpty,ranges.count<=80 else{throw StudyError("blocks 必须包含 1–80 个有效板块起点。")}
+ let indices=Dictionary(uniqueKeysWithValues:anchors.enumerated().map{($0.element.id,$0.offset)})
+ var starts=[(index:Int,label:String)](),previous = -1
  for (index,range) in ranges.enumerated() {
-  guard let first=range["start"] as? String,let last=range["end"] as? String,let start=indices[first],let end=indices[last] else{throw StudyError("第\(index+1)板块起止位置不存在，请使用提供的行 ID。")}
-  guard start==expected else{let next=expected<anchors.count ? anchors[expected].id : "全文已覆盖，不应再添加板块";throw StudyError("第\(index+1)板块存在遗漏、重叠或顺序错误；起点应为 \(next)。")}
-  guard end>=start else{throw StudyError("第\(index+1)板块终点早于起点。")}
+  guard let first=range["start"] as? String,let start=indices[first] else{throw StudyError("第\(index+1)板块起点不存在，请原样使用提供的行 ID。")}
+  if index==0 && start != 0 {throw StudyError("首板块起点应为 \(anchors[0].id)，必须包括开头原文。")}
+  guard start>previous else{throw StudyError("第\(index+1)板块起点重复或顺序错误，请按原文顺序返回不同起点。")}
   guard let label=range["label"] as? String,!label.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{throw StudyError("第\(index+1)板块缺少有效名称。")}
-  blocks.append(mergeSourceRange(anchors,start:start,end:end,label:label));expected=end+1
+  starts.append((start,label));previous=start
  }
- guard expected==anchors.count else{throw StudyError("末尾原文未覆盖：需从 \(anchors[expected].id) 继续覆盖到 \(anchors.last!.id)。")}
+ // Derive consecutive endpoints from the verified source index, not the model.
+ var blocks=[SourceBlock](),covered=0
+ for (i,start) in starts.enumerated() {
+  let end=(i+1<starts.count ? starts[i+1].index : anchors.count)-1
+  guard start.index==covered,end>=start.index else{throw StudyError("本地原文范围校验失败。")}
+  blocks.append(mergeSourceRange(anchors,start:start.index,end:end,label:start.label));covered=end+1
+ }
+ guard covered==anchors.count else{throw StudyError("本地原文范围未完整覆盖。")}
  return blocks
 }
 @MainActor func planSourceWithRepair(anchors:[SourceBlock],planning:[[String:Any]],progress:@escaping(String)->Void,call:([[String:Any]]) async throws -> [String:Any]) async throws -> [SourceBlock] {
- let original=planning+[["type":"input_text","text":"完整范围从 \(anchors.first!.id) 到 \(anchors.last!.id)。start/end 都包含该行；后一板块从上一板块 end 的下一行开始。严格使用给定 ID，板块按原文语义划分。"]]
+ let original=planning+[["type":"input_text","text":"完整范围从 \(anchors.first!.id) 到 \(anchors.last!.id)。只返回各板块 start 和 label，不返回 end。首板块 start 必须为 \(anchors.first!.id)。起点按原文顺序排列，不能重复；各板块终点由程序根据下一个起点计算，最后一块到全文结尾。起点只能原样复制给定行 ID，不计算字符编号；按正文语义选边界。"]]
  var feedback=[[String:Any]]()
  for attempt in 0..<3 {
   try Task.checkCancellation()
@@ -83,7 +91,7 @@ func validateExplanation(_ output:[String:Any],native:Bool) throws -> (item:[Str
  let languageRules=native ? "资料与用户语言同为\(language)，无需翻译。先读原文判断难度。每个item必须包含needsAnnotation布尔字段。简单直观的内容标false，summary/explanation/difficulty留空，不改写原文。困难定义、公式推导、隐含前提或容易误解的内容标true，只就实际难点写详细注解。输出使用\(language)，en留空，terms.en保留原文词形，zh与en相同。" : "用户语言是\(language)，用该语言翻译与讲解外语原文。"
  let anchors=try makeSourceBlocks(pages:inputPages,pdfURL:pdfURL)
  progress("第一步：通读原文，识别完整板块及跨页关系…")
- var planning:[[String:Any]]=[["type":"input_text","text":"课程：\(title)\n以下行标识用于定位原文，不代表板块。通读全文与页面图像，按语义识别完整独立板块。可以合并多个标题下的内容，也可在没有标题的正文中分段。定义与解释、定理与证明、问题与解法、跨页续文应按内容关系保持完整；不要机械地让每个 Example 单独成段。确保不漏正文。输出 {\"blocks\":[{\"start\":\"首行ID\",\"end\":\"末行ID\",\"label\":\"简短板块名\",\"reason\":\"边界的正文依据\"}]}。范围必须按顺序覆盖全部行，不能重叠、遗漏或重排。只做原文范围规划，此时不写讲解。\n"+anchors.map{"[\($0.id)] \($0.text)"}.joined(separator:"\n")]]
+ var planning:[[String:Any]]=[["type":"input_text","text":"课程：\(title)\n以下行标识用于定位原文，不代表板块。通读全文与页面图像，按语义识别完整独立板块。可以合并多个标题下的内容，也可在没有标题的正文中分段。定义与解释、定理与证明、问题与解法、跨页续文应按内容关系保持完整；不要机械地让每个 Example 单独成段。确保不漏正文。输出 {\"blocks\":[{\"start\":\"原样复制的行ID\",\"label\":\"简短板块名\",\"reason\":\"边界的正文依据\"}]}。只选择各完整板块的起点，按原文顺序返回不同 start，首板块从第一行开始。不要返回 end，程序会计算连续终点并覆盖全部原文。只做原文范围规划，此时不写讲解。\n"+anchors.map{"[\($0.id)] \($0.text)"}.joined(separator:"\n")]]
  for p in pages {planning.append(["type":"input_text","text":"文件第 \(p.number) 页图像："]);planning.append(["type":"input_image","image_url":p.image])}
  var blocks=try await planSourceWithRepair(anchors:anchors,planning:planning,progress:progress){content in
   try await invokeAI(auth:auth,profile:profile,model:model,instructions:groundingRules+"\n"+languageRules,content:content,progress:progress)

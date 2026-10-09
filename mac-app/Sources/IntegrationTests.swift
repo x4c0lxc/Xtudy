@@ -52,6 +52,12 @@ import PDFKit
  do{_ = try await planSourceWithRepair(anchors:anchors,planning:[],progress:{_ in}){_ in calls+=1;return [:]};throw StudyError("未拒绝无效分段")}catch{try require(calls==3 && error.localizedDescription.contains("已自动纠正两次"),"纠错次数不正确")}
  calls=0
  do{_ = try await planSourceWithRepair(anchors:anchors,planning:[],progress:{_ in}){_ in calls+=1;throw StudyError("401")};throw StudyError("未抛出认证错误")}catch{try require(calls==1 && error.localizedDescription=="401","错误重试了认证失败")}
+ let boundaries:[[String:Any]]=[["start":anchors[0].id,"end":"invented","label":"开头"],["start":anchors[1].id,"end":anchors[0].id,"label":"后文"]]
+ let local=try validateSourcePlan(["blocks":boundaries],anchors:anchors)
+ try require(local.count==2 && local.map(\.text).joined(separator:"\n")==anchors.map(\.text).joined(separator:"\n"),"本地终点计算遗漏或重复原文")
+ try expectFailure{_ = try validateSourcePlan(["blocks":[["start":anchors[0].id,"label":"A"],["start":anchors[0].id,"label":"B"]]],anchors:anchors)}
+ try expectFailure{_ = try validateSourcePlan(["blocks":[["start":anchors[0].id,"label":"A"],["start":"invented","label":"B"]]],anchors:anchors)}
+ print("PASS: local consecutive endpoints, stale model end ignored, complete source retained, unknown/duplicate starts rejected")
  print("PASS: bounded source-plan repair, precise feedback, full source retention, transport failure isolation")
 }
 
