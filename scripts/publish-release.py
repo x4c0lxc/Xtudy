@@ -13,7 +13,7 @@ files={f'Xtudy-{version}-Windows-x64-Setup.exe':win/f'Xtudy-{version}-Windows-x6
 assert all(p.is_file() for p in files.values()),'Build both applications and generate signed appcast first.'
 output=root/'output';output.mkdir(exist_ok=True)
 sums=output/f'SHA256SUMS-{version}.txt';sums.write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+name+'\n' for name,p in files.items()));files['SHA256SUMS.txt']=sums
-notes=output/f'release-{version}.md';notes.write_text(f'Xtudy {version}：正式更名 Xtudy，新增页面过渡动画、预习词条归档与移动、按来源资料分组的背词模式，保留联网自动更新。\n\nWindows 10/11 x64 / Mac Apple Silicon。更新保留学习记录和 AI 配置。0.3.x 用户需要手动安装一次支持更新的版本。\n\nWindows 安装包、Mac DMG、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未进行商业代码签名，Mac 尚未 Apple 公证。\n')
+notes=output/f'release-{version}.md';notes.write_text(f'Xtudy {version}：修复 DeepSeek 等模型原文分段校验失败后直接停止的问题。新增具体位置反馈和最多两次自动重新规划；保留完整原文覆盖校验，不跳过遗漏内容，不重试认证或网络故障。\n\nWindows 10/11 x64 / Mac Apple Silicon。更新保留学习记录和 AI 配置。0.3.x 用户需要手动安装一次支持更新的版本。\n\nWindows 安装包、Mac DMG、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未进行商业代码签名，Mac 尚未 Apple 公证。\n')
 probe=subprocess.run([cli,'release','view','v'+version,'--repo',repo,'--json','apiUrl,isDraft'],capture_output=True,text=True)
 if probe.returncode:
  gh('release','create','v'+version,'--repo',repo,'--title','Xtudy '+version,'--notes-file',str(notes),'--target','main','--draft')

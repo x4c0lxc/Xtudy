@@ -3,6 +3,7 @@ import AppKit
  static func main() async {
   if CommandLine.arguments.contains("--refresh-regression-annotations") {do{try refreshRegressionAnnotations();exit(0)}catch{fputs("FAIL: \(error.localizedDescription)\n",stderr);exit(1)}}
   if CommandLine.arguments.contains("--live-regression") {do{try await liveRegression();exit(0)}catch{fputs("FAIL: \(error.localizedDescription)\n",stderr);exit(1)}}
+  if CommandLine.arguments.contains("--plan-repair-test") {do{try await planRepairTest();exit(0)}catch{fputs("FAIL: \(error.localizedDescription)\n",stderr);exit(1)}}
   if CommandLine.arguments.contains("--integration-test") {do{try await integrationTest();exit(0)}catch{fputs("FAIL: \(error.localizedDescription)\n",stderr);exit(1)}}
   if CommandLine.arguments.contains("--self-test") { do { try selfTest(); exit(0) } catch { fputs("FAIL: \(error.localizedDescription)\n", stderr); exit(1) } }
   let application = NSApplication.shared; let delegate = StudyApp(); application.delegate = delegate

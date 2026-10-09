@@ -11,6 +11,35 @@ func mergeSourceRange(_ anchors:[SourceBlock],start:Int,end:Int,label:String) ->
  }
  return SourceBlock(id:anchors[start].id,label:label,kind:"semantic",parts:parts)
 }
+func validateSourcePlan(_ plan:[String:Any],anchors:[SourceBlock]) throws -> [SourceBlock] {
+ guard let ranges=plan["blocks"] as? [[String:Any]],!ranges.isEmpty,ranges.count<=80 else{throw StudyError("blocks 必须包含 1–80 个有效板块。")}
+ let indices=Dictionary(uniqueKeysWithValues:anchors.enumerated().map{($0.element.id,$0.offset)});var blocks=[SourceBlock](),expected=0
+ for (index,range) in ranges.enumerated() {
+  guard let first=range["start"] as? String,let last=range["end"] as? String,let start=indices[first],let end=indices[last] else{throw StudyError("第\(index+1)板块起止位置不存在，请使用提供的行 ID。")}
+  guard start==expected else{let next=expected<anchors.count ? anchors[expected].id : "全文已覆盖，不应再添加板块";throw StudyError("第\(index+1)板块存在遗漏、重叠或顺序错误；起点应为 \(next)。")}
+  guard end>=start else{throw StudyError("第\(index+1)板块终点早于起点。")}
+  guard let label=range["label"] as? String,!label.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{throw StudyError("第\(index+1)板块缺少有效名称。")}
+  blocks.append(mergeSourceRange(anchors,start:start,end:end,label:label));expected=end+1
+ }
+ guard expected==anchors.count else{throw StudyError("末尾原文未覆盖：需从 \(anchors[expected].id) 继续覆盖到 \(anchors.last!.id)。")}
+ return blocks
+}
+@MainActor func planSourceWithRepair(anchors:[SourceBlock],planning:[[String:Any]],progress:@escaping(String)->Void,call:([[String:Any]]) async throws -> [String:Any]) async throws -> [SourceBlock] {
+ let original=planning+[["type":"input_text","text":"完整范围从 \(anchors.first!.id) 到 \(anchors.last!.id)。start/end 都包含该行；后一板块从上一板块 end 的下一行开始。严格使用给定 ID，板块按原文语义划分。"]]
+ var feedback=[[String:Any]]()
+ for attempt in 0..<3 {
+  try Task.checkCancellation()
+  let plan=try await call(original+feedback)
+  do{return try validateSourcePlan(plan,anchors:anchors)}catch{
+   if attempt==2{throw StudyError("原文分段校验失败，已自动纠正两次。\(error.localizedDescription) 未生成不完整内容；可缩小页码范围后重试。")}
+   progress("原文分段需纠正，正在重新规划（\(attempt+1)/2）…")
+   let data=(try? JSONSerialization.data(withJSONObject:plan,options:[.sortedKeys])) ?? Data()
+   let previous=String(decoding:data,as:UTF8.self)
+   feedback=[["type":"input_text","text":"上次规划未通过校验：\(error.localizedDescription)\n上次返回（仅用于纠错）：\(previous.prefix(50000))\n重新读取完整原文，返回修正后的完整 blocks 数组，不只返回修改部分；不得遗漏、重叠、重排，也不能把每个 Example 机械地独立分段。"]]
+  }
+ }
+ throw StudyError("原文分段未完成。")
+}
 @MainActor func groundedAnalyze(auth:ChatGPTAuth,profile:AIProfile?,model:String,title:String,pages:[LecturePage],text:String,pdfURL:URL?,documentMode:String="foreign",userLanguage:String="中文",progress:@escaping(String)->Void) async throws -> [String:Any] {
  guard !pages.isEmpty || (text.count>=80 && text.count<=120000) else{throw StudyError("文字讲义需为80–120,000字符。")};let inputPages=pages.isEmpty ? [LecturePage(number:1,text:text,image:"",ocr:false)] : pages
  let native=documentMode=="native",language=["中文","English","日本語","한국어","Français","Deutsch","Español"].contains(userLanguage) ? userLanguage : "中文"
@@ -19,11 +48,9 @@ func mergeSourceRange(_ anchors:[SourceBlock],start:Int,end:Int,label:String) ->
  progress("第一步：通读原文，识别完整板块及跨页关系…")
  var planning:[[String:Any]]=[["type":"input_text","text":"课程：\(title)\n以下行标识用于定位原文，不代表板块。通读全文与页面图像，按语义识别完整独立板块。可以合并多个标题下的内容，也可在没有标题的正文中分段。定义与解释、定理与证明、问题与解法、跨页续文应按内容关系保持完整；不要机械地让每个 Example 单独成段。确保不漏正文。输出 {\"blocks\":[{\"start\":\"首行ID\",\"end\":\"末行ID\",\"label\":\"简短板块名\",\"reason\":\"边界的正文依据\"}]}。范围必须按顺序覆盖全部行，不能重叠、遗漏或重排。只做原文范围规划，此时不写讲解。\n"+anchors.map{"[\($0.id)] \($0.text)"}.joined(separator:"\n")]]
  for p in pages {planning.append(["type":"input_text","text":"文件第 \(p.number) 页图像："]);planning.append(["type":"input_image","image_url":p.image])}
- let plan=try await invokeAI(auth:auth,profile:profile,model:model,instructions:groundingRules+"\n"+languageRules,content:planning,progress:progress)
- guard let ranges=plan["blocks"] as? [[String:Any]],!ranges.isEmpty,ranges.count<=80 else{throw StudyError("AI 未返回有效原文结构规划，请重试。")}
- let indices=Dictionary(uniqueKeysWithValues:anchors.enumerated().map{($0.element.id,$0.offset)});var blocks=[SourceBlock](),expected=0
- for range in ranges {guard let first=range["start"] as? String,let last=range["end"] as? String,let start=indices[first],let end=indices[last],start==expected,end>=start,let label=range["label"] as? String,!label.isEmpty else{throw StudyError("原文范围规划出现遗漏或重叠，已停止生成，请重试或缩小页码范围。")};blocks.append(mergeSourceRange(anchors,start:start,end:end,label:label));expected=end+1}
- guard expected==anchors.count else{throw StudyError("原文范围规划未覆盖完整讲义，已停止生成。")}
+ var blocks=try await planSourceWithRepair(anchors:anchors,planning:planning,progress:progress){content in
+  try await invokeAI(auth:auth,profile:profile,model:model,instructions:groundingRules+"\n"+languageRules,content:content,progress:progress)
+ }
  let document=pdfURL.flatMap{PDFDocument(url:$0)}
  blocks=expandSourceBounds(blocks,anchors:anchors,document:document)
  var items=[[String:Any]](),terms=[[String:Any]](),courseTitle=title,subtitle="按原文板块阅读 · 中文预习"

@@ -35,3 +35,22 @@ import PDFKit
  try protectedWrite(JSONSerialization.data(withJSONObject:course,options:[.prettyPrinted,.sortedKeys]),to:jsonURL)
  let pdf=try annotatedDocument(original:original,course:course);guard pdf.write(to:root.appendingPathComponent("real-source-regression.pdf")) else{throw StudyError("PDF更新失败。")};print("PASS: existing regression results re-annotated with visual formula coverage; no additional AI requests")
 }
+
+@MainActor func planRepairTest() async throws {
+ let anchors=try makeSourceBlocks(pages:[LecturePage(number:1,text:"Definition\nProof\nConclusion",image:"",ocr:false)],pdfURL:nil)
+ var calls=0,messages=[String]()
+ let valid:[String:Any] = ["blocks":[["start":anchors.first!.id,"end":anchors.last!.id,"label":"完整正文"]]]
+ let result=try await planSourceWithRepair(anchors:anchors,planning:[["type":"input_text","text":"original"]],progress:{messages.append($0)}){content in
+  calls+=1
+  try require(content.first?["text"] as? String=="original","重试丢失原文")
+  if calls==1{return ["blocks":[["start":anchors[1].id,"end":anchors.last!.id,"label":"遗漏"]]]}
+  try require((content.last?["text"] as? String ?? "").contains("起点应为"),"缺少具体修正位置")
+  return valid
+ }
+ try require(calls==2 && messages.count==1 && result.first?.text==anchors.map(\.text).joined(separator:"\n"),"自动纠错未完整保留原文")
+ calls=0
+ do{_ = try await planSourceWithRepair(anchors:anchors,planning:[],progress:{_ in}){_ in calls+=1;return [:]};throw StudyError("未拒绝无效分段")}catch{try require(calls==3 && error.localizedDescription.contains("已自动纠正两次"),"纠错次数不正确")}
+ calls=0
+ do{_ = try await planSourceWithRepair(anchors:anchors,planning:[],progress:{_ in}){_ in calls+=1;throw StudyError("401")};throw StudyError("未抛出认证错误")}catch{try require(calls==1 && error.localizedDescription=="401","错误重试了认证失败")}
+ print("PASS: bounded source-plan repair, precise feedback, full source retention, transport failure isolation")
+}
