@@ -14,10 +14,12 @@ assert all(p.is_file() for p in files.values()),'Build both applications and gen
 output=root/'output';output.mkdir(exist_ok=True)
 sums=output/f'SHA256SUMS-{version}.txt';sums.write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+name+'\n' for name,p in files.items()));files['SHA256SUMS.txt']=sums
 notes=output/f'release-{version}.md';notes.write_text(f'课前 {version}：支持版本识别、联网检查、自动下载及退出安装。\n\nWindows 10/11 x64 / Mac Apple Silicon。更新保留学习记录和 AI 配置。0.3.x 用户需要手动安装一次支持更新的版本。\n\nWindows 安装包、Mac DMG、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未进行商业代码签名，Mac 尚未 Apple 公证。\n')
-probe=subprocess.run([cli,'api',f'repos/{repo}/releases/tags/v{version}'],capture_output=True,text=True)
-if probe.returncode:
+releases=json.loads(gh('api',f'repos/{repo}/releases?per_page=100'))
+release=next((r for r in releases if r['tag_name']=='v'+version),None)
+if release is None:
  gh('release','create','v'+version,'--repo',repo,'--title','课前 '+version,'--notes-file',str(notes),'--target','main','--draft')
-release=json.loads(gh('api',f'repos/{repo}/releases/tags/v{version}'))
+ releases=json.loads(gh('api',f'repos/{repo}/releases?per_page=100'))
+ release=next(r for r in releases if r['tag_name']=='v'+version)
 assert release['draft'],'Refusing to overwrite an already published release.'
 token=gh('auth','token')
 for name,p in files.items():
