@@ -1,8 +1,8 @@
 {
   "name": "lecture-study-windows",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "private": true,
-  "description": "课前：英文PDF讲义预习",
+  "description": "Xtudy：PDF资料预习与词典",
   "author": "Lecture Study",
   "main": "src/main.cjs",
   "scripts": {
@@ -24,7 +24,7 @@
   },
   "build": {
     "appId": "com.eric.lecturestudy.windows",
-    "productName": "课前",
+    "productName": "Xtudy",
     "directories": {
       "output": "output"
     },
@@ -42,7 +42,7 @@
     "win": {
       "target": "nsis",
       "signAndEditExecutable": false,
-      "artifactName": "LectureStudy-${version}-Windows-${arch}-Setup.${ext}"
+      "artifactName": "Xtudy-${version}-Windows-${arch}-Setup.${ext}"
     },
     "nsis": {
       "oneClick": true,

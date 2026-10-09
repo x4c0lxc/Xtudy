@@ -82,7 +82,7 @@ final class LoopbackCallback {
   guard !loginRunning && !signingOut && refreshTask == nil else { throw StudyError("已有登录正在进行，请在浏览器完成或取消。") }; loginRunning = true; defer { loginRunning = false; callback?.stop(); callback = nil }
   let old = newAccount ? nil : active; let state = try randomSecret(), nonce = try randomSecret(), verifier = try randomSecret(); let listener = LoopbackCallback(state: state); callback = listener; let port = try await listener.start(); let redirect = "http://127.0.0.1:\(port)/auth/callback"
   var fields = ["client_id": old?.clientID ?? "dynamic_agent_client", "ext_agent_host_id": store.hostID, "response_type": "code", "redirect_uri": redirect, "scope": "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct", "resource": "https://api.openai.com/v1", "state": state, "nonce": nonce, "code_challenge_method": "S256", "code_challenge": b64url(Data(SHA256.hash(data: Data(verifier.utf8))))]
-  if let old { if let token = old.idToken { fields["id_token_hint"] = token }; if !old.email.isEmpty { fields["login_hint"] = old.email } } else { fields["agent_name_hint"] = "课前 Lecture Study" }
+  if let old { if let token = old.idToken { fields["id_token_hint"] = token }; if !old.email.isEmpty { fields["login_hint"] = old.email } } else { fields["agent_name_hint"] = "Xtudy Lecture Study" }
   var components = URLComponents(string: "https://auth.openai.com/api/accounts/authorize")!; components.queryItems = fields.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
   // Install the callback continuation before opening the browser.
   let task = Task { try await listener.result() }; await Task.yield()

@@ -41,6 +41,6 @@ extension StudyApp {
  func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!){if webView===annotationWeb,let json=annotationJSON{webView.evaluateJavaScript("window.showNote(\(json));",completionHandler:nil)}}
  func exportAnnotated(courseID:String) throws {
   let course=try savedCourse(courseID);let document=try annotatedDocument(original:directory.appendingPathComponent("PDFs/\(course["documentID"] as! String).pdf"),course:course)
-  let panel=NSSavePanel();panel.allowedContentTypes=[.pdf];panel.nameFieldStringValue=(course["title"] as? String ?? "讲义")+"-中文批注.pdf";panel.beginSheetModal(for:window){[weak self] response in if response == .OK,let url=panel.url{if !document.write(to:url){self?.event("error",["message":"无法保存批注 PDF。"])}else{self?.event("error",["message":"已导出原文批注 PDF。外部阅读器中的备注保留 LaTeX 源码；课前批注面板可显示公式。"] )}}}
+  let panel=NSSavePanel();panel.allowedContentTypes=[.pdf];panel.nameFieldStringValue=(course["title"] as? String ?? "讲义")+"-中文批注.pdf";panel.beginSheetModal(for:window){[weak self] response in if response == .OK,let url=panel.url{if !document.write(to:url){self?.event("error",["message":"无法保存批注 PDF。"])}else{self?.event("error",["message":"已导出原文批注 PDF。外部阅读器中的备注保留 LaTeX 源码；Xtudy批注面板可显示公式。"] )}}}
  }
 }
