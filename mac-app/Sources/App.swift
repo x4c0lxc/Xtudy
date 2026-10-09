@@ -94,7 +94,8 @@ final class StudyWebView: WKWebView {
     pages = try await withCheckedThrowingContinuation { continuation in DispatchQueue.global(qos: .userInitiated).async { do { let result = try extractPDF(at: pdfURL, start: start, end: end) { current, total in Task { @MainActor in self.event("progress", ["message": "正在读取第 \(current) / \(total) 页，扫描页将自动识别文字…"]) } }; continuation.resume(returning: result) } catch { continuation.resume(throwing: error) } } }; try Task.checkCancellation()
    }
    event("progress", ["message": "正在读取完整原文结构，等待分析…"])
-   var result = try await groundedAnalyze(auth: auth, profile: profile, model: model, title: title, pages: pages, text: text, pdfURL: documentID.map{directory.appendingPathComponent("PDFs/\($0).pdf")}) { message in self.event("progress", ["message": message]) }; try Task.checkCancellation(); if let id = documentID { result["documentID"] = id; result["pageRange"] = pages.map(\.number) }; return result
+   var result: [String:Any]
+   if args["mode"] as? String == "keywords" { result = try await keywordAnalyze(auth: auth, profile: profile, model: model, title: title, pages: pages, text: text) { message in self.event("progress", ["message": message]) } } else { result = try await groundedAnalyze(auth: auth, profile: profile, model: model, title: title, pages: pages, text: text, pdfURL: documentID.map{directory.appendingPathComponent("PDFs/\($0).pdf")}) { message in self.event("progress", ["message": message]) } }; try Task.checkCancellation(); if let id = documentID { result["documentID"] = id; result["pageRange"] = pages.map(\.number) }; return result
   default: throw StudyError("不支持的操作。")
   }
  }

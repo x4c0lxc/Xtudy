@@ -2,7 +2,7 @@
   "name": "lecture-study-mac",
   "private": true,
   "scripts": {
-    "test": "node scripts/test-ui.mjs && node scripts/test-render.mjs && node scripts/test-settings.mjs"
+    "test": "node scripts/test-ui.mjs && node scripts/test-render.mjs && node scripts/test-settings.mjs && node scripts/test-dictionary.mjs"
   },
   "dependencies": {
     "dompurify": "^3.3.0",

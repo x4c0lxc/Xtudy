@@ -37,6 +37,9 @@ func testLoopback() throws {
 }
 
 func selfTest() throws {
+ let keywordTerms = groundedKeywordTerms([["en":"bounded function","zh":"有界函数","definition":"具有有限界"],["en":"invented","zh":"虚构","definition":"虚构"],["en":"Bounded function","zh":"重复","definition":"重复"]],pages:[LecturePage(number:3,text:"A bounded function has a finite bound.",image:"",ocr:false)])
+ try require(keywordTerms.count == 1 && keywordTerms[0]["pages"] as? [Int] == [3],"关键词原文校验或去重失败")
+ print("PASS: source-grounded keywords, page references and deduplication")
  try testLoopback()
  let privateKey = SecKeyCreateRandomKey([kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeySizeInBits: 2048] as CFDictionary, nil)!
  let publicKey = SecKeyCopyPublicKey(privateKey)!, jwk = try publicJWK(publicKey)

@@ -13,7 +13,7 @@ files={f'LectureStudy-{version}-Windows-x64-Setup.exe':win/f'LectureStudy-{versi
 assert all(p.is_file() for p in files.values()),'Build both applications and generate signed appcast first.'
 output=root/'output';output.mkdir(exist_ok=True)
 sums=output/f'SHA256SUMS-{version}.txt';sums.write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+name+'\n' for name,p in files.items()));files['SHA256SUMS.txt']=sums
-notes=output/f'release-{version}.md';notes.write_text(f'课前 {version}：支持版本识别、联网检查、自动下载及退出安装。\n\nWindows 10/11 x64 / Mac Apple Silicon。更新保留学习记录和 AI 配置。0.3.x 用户需要手动安装一次支持更新的版本。\n\nWindows 安装包、Mac DMG、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未进行商业代码签名，Mac 尚未 Apple 公证。\n')
+notes=output/f'release-{version}.md';notes.write_text(f'课前 {version}：新增仅关键词解析、词典模块、自建分区、一键导入和词条搜索、已分析文档删除；保留联网自动更新。\n\nWindows 10/11 x64 / Mac Apple Silicon。更新保留学习记录和 AI 配置。0.3.x 用户需要手动安装一次支持更新的版本。\n\nWindows 安装包、Mac DMG、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未进行商业代码签名，Mac 尚未 Apple 公证。\n')
 probe=subprocess.run([cli,'release','view','v'+version,'--repo',repo,'--json','apiUrl,isDraft'],capture_output=True,text=True)
 if probe.returncode:
  gh('release','create','v'+version,'--repo',repo,'--title','课前 '+version,'--notes-file',str(notes),'--target','main','--draft')
