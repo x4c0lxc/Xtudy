@@ -69,6 +69,8 @@ final class StudyWebView: WKWebView {
   case "appInfo": return ["version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", "build": Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""]
   case "checkUpdates": checkUpdates(); return ["stage":"checking", "message":"正在检查新版本…"]
   case "ready": webReady = true; if let pdf = pendingPDF { pendingPDF = nil; event("pdfImported", ["id": pdf.id, "name": pdf.name, "pageCount": pdf.pageCount]) }; return auth.status()
+  case "deleteArchive":
+   guard !analyzing else{throw StudyError("请等待当前分析完成。")};guard pdfWindow?.isVisible != true,annotationWindow?.isVisible != true else{throw StudyError("请先关闭原文窗口再删除归档。")};guard let kind=args["kind"] as? String,let target=args["id"] as? String else{throw StudyError("删除目标无效。")};let deleted=try deleteLibraryItem(root:directory,kind:kind,id:target);imports=deleted.imports;var response:[String:Any]=["state":deleted.state,"documentIDs":Array(imports.keys)];if let warning=deleted.warning{response["warning"]=warning};return response
   case "libraryInfo": return ["path":directory.path]
   case "chooseLibrary":
    guard !analyzing else{throw StudyError("请等待当前分析完成。")};if pdfWindow?.isVisible==true || annotationWindow?.isVisible==true{throw StudyError("请先关闭原文窗口再移动资料目录。")};let panel=NSOpenPanel();panel.title="选择资料归档保存目录";panel.canChooseDirectories=true;panel.canChooseFiles=false;panel.canCreateDirectories=true;guard panel.runModal() == .OK,let selected=panel.url else{return ["canceled":true]};directory=try relocateLibrary(root:directory,base:credentialsDirectory,selected:selected);return ["path":directory.path]

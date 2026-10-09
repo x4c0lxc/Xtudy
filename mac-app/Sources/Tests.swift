@@ -73,6 +73,19 @@ func selfTest() throws {
  try FileManager.default.createDirectory(at:library.appendingPathComponent("PDFs"),withIntermediateDirectories:true);try FileManager.default.createDirectory(at:destination,withIntermediateDirectories:true);try FileManager.default.copyItem(at:pdfURL,to:library.appendingPathComponent("PDFs/\(documentID).pdf"));try protectedWrite(Data("PRIVATE".utf8),to:library.appendingPathComponent("ai-providers.json"))
  let libraryState:[String:Any]=["archives":[["id":archiveID,"name":"课程","parentID":NSNull()]],"courses":[["id":courseID,"title":"测试","archiveID":archiveID,"documentID":documentID]],"done":[courseID+":0":true]]
  try saveLibraryState(libraryState,data:JSONSerialization.data(withJSONObject:libraryState),root:library);let copied=try relocateLibrary(root:library,base:library,selected:destination);try require(FileManager.default.fileExists(atPath:copied.appendingPathComponent("archives/课程--\(archiveID)/\(courseID)/original.pdf").path),"归档原文丢失");try require(!FileManager.default.fileExists(atPath:copied.appendingPathComponent("ai-providers.json").path),"凭据被复制到归档");let restoredRoot=try libraryRoot(base:library);try require(restoredRoot.path==copied.path,"保存目录无法恢复");try require(FileManager.default.fileExists(atPath:library.appendingPathComponent("PDFs/\(documentID).pdf").path),"原目录副本被删除")
+ let dictionaryID=UUID().uuidString.lowercased(),childDictionaryID=UUID().uuidString.lowercased()
+ var deletionState=libraryState;deletionState["dictionaries"]=[["id":dictionaryID,"name":"词典","entries":[]],["id":childDictionaryID,"name":"子词典","parentID":dictionaryID,"entries":[["en":"limit","zh":"极限","definition":"定义"]]]] as [[String:Any]]
+ try saveLibraryState(deletionState,data:JSONSerialization.data(withJSONObject:deletionState),root:copied)
+ try protectedWrite(JSONEncoder().encode([documentID:ImportedPDF(id:documentID,name:"测试",pageCount:1)]),to:copied.appendingPathComponent("pdf-index.json"))
+ let dictFolder=try libraryDictionaryLayout(deletionState).first!.0
+ let deletedDictionary=try deleteLibraryItem(root:copied,kind:"dictionary",id:dictionaryID)
+ try require((deletedDictionary.state["dictionaries"] as? [[String:Any]])?.isEmpty==true,"词典子归档未删除")
+ try require(!FileManager.default.fileExists(atPath:copied.appendingPathComponent(dictFolder).path),"词典本地文件未删除")
+ let deletedArchive=try deleteLibraryItem(root:copied,kind:"archive",id:archiveID)
+ try require((deletedArchive.state["courses"] as? [[String:Any]])?.isEmpty==true,"资料未删除")
+ try require(!FileManager.default.fileExists(atPath:copied.appendingPathComponent("PDFs/\(documentID).pdf").path),"孤立PDF未删除")
+ try require(FileManager.default.fileExists(atPath:pdfURL.path),"外部原文被删除")
+ print("PASS: nested dictionary disk storage and transactional native deletion preserve external PDFs")
  let longURL=root.appendingPathComponent("long.pdf"),longContext=CGContext(longURL as CFURL,mediaBox:&box,nil)!;for _ in 1...21{longContext.beginPDFPage(nil);draw(longContext);longContext.endPDFPage()};longContext.closePDF();let longPages=try extractPDF(at:longURL,start:1,end:21){_,_ in};try require(longPages.count==21 && longPages.last?.number==21,"整份PDF受到旧20页限制")
  print("PASS: archive persistence, relocation, credential exclusion, location reload and PDFs longer than 20 pages")
  print("PASS: PDF text, page selection, image attachment, scanned PDF OCR, invalid ranges, owner-only storage")
