@@ -13,7 +13,7 @@ files={f'Xtudy-{version}-Windows-x64-Setup.exe':win/f'Xtudy-{version}-Windows-x6
 assert all(p.is_file() for p in files.values()),'Build both applications and generate signed appcast first.'
 output=root/'output';output.mkdir(exist_ok=True)
 sums=output/f'SHA256SUMS-{version}.txt';sums.write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+name+'\n' for name,p in files.items()));files['SHA256SUMS.txt']=sums
-notes=output/f'release-{version}.md';notes.write_text(f'Xtudy {version}：习题阅读器新增“收起原文 / 展开原文”。收起时 PDF 平滑退出，习题区域扩展至整个主体；展开恢复左右分栏。切换保留题目、分类展开状态和原文页码，不重新调用 AI；尊重系统减少动态效果设置。\n\nWindows 10/11 x64 / Mac Apple Silicon。保留学习记录和 AI 配置。Windows 已完成构建与自动检查，尚未在真实 Windows 设备执行安装及更新测试。\n\n安装包、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未商业代码签名，Mac 尚未 Apple 公证。\n')
+notes=output/f'release-{version}.md';notes.write_text(f'Xtudy {version}：习题阅读器新增“收起原文 / 展开原文”。Windows 主窗口移除原生菜单和标题栏，使用跟随深浅主题的自定义标题栏，提供最小化、最大化/还原和关闭按钮。收起时 PDF 平滑退出，习题区域扩展至整个主体；展开恢复左右分栏。切换保留题目、分类展开状态和原文页码，不重新调用 AI；尊重系统减少动态效果设置。\n\nWindows 10/11 x64 / Mac Apple Silicon。保留学习记录和 AI 配置。Windows 已完成构建与自动检查，尚未在真实 Windows 设备执行安装及更新测试。\n\n安装包、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未商业代码签名，Mac 尚未 Apple 公证。\n')
 probe=subprocess.run([cli,'release','view','v'+version,'--repo',repo,'--json','apiUrl,isDraft'],capture_output=True,text=True)
 if probe.returncode:
  gh('release','create','v'+version,'--repo',repo,'--title','Xtudy '+version,'--notes-file',str(notes),'--target','main','--draft')
