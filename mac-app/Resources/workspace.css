@@ -17,3 +17,12 @@
 .exercise-heading{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.exercise-heading>div{flex:1}.exercise-heading h1{font-size:26px}.exercise-level{border:1px solid #dbe3f0;border-radius:12px;margin:18px 0;overflow:hidden}.exercise-level>summary{padding:14px 16px;font-weight:600;cursor:pointer;background:var(--panel,#f3f6fc)}.exercise-more{display:flex;align-items:center;gap:10px;padding:10px 16px;flex-wrap:wrap}.exercise-more input{width:52px;border:1px solid #c9d5e6;padding:6px;border-radius:6px;background:transparent;color:inherit}.exercise-question{padding:10px 16px 18px;border-top:1px solid #dbe3f0}.exercise-question h3{margin:8px 0;font-size:14px}.exercise-question .markdown{line-height:1.8}.exercise-question .secondary{margin-top:10px}#exerciseAnswerDialog{max-height:85vh;overflow:auto}#exerciseAnswerBody{line-height:1.8}[data-theme=dark] .exercise-level>summary{background:#242e40}[data-theme=dark] .exercise-level,[data-theme=dark] .exercise-question{border-color:#39465b}
 
 .exercise-level>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.exercise-level>summary .exercise-more{padding:0;font-weight:400;font-size:12px}.exercise-level>summary .exercise-more button{padding:7px 10px}
+
+/* Animate the original pane away without remounting questions or re-running AI. */
+#exerciseReader .reader-split{transition:grid-template-columns 280ms cubic-bezier(.2,.7,.2,1)}
+#exerciseReader .reader-left{transition:padding 280ms cubic-bezier(.2,.7,.2,1),opacity 200ms ease,visibility 0s}
+#exerciseReader.source-collapsed .reader-split{grid-template-columns:minmax(0,0fr) minmax(0,2fr)}
+#exerciseReader.source-collapsed .reader-left{padding-left:0;padding-right:0;opacity:0;visibility:hidden;overflow:hidden;transition-delay:0s,0s,280ms}
+#exerciseReader.source-collapsed .reader-note{border-left-color:transparent}
+#exerciseReader.source-collapsed .reader-toolbar>:not(strong):not(.reader-source-toggle){display:none}
+@media(prefers-reduced-motion:reduce){#exerciseReader .reader-split,#exerciseReader .reader-left{transition:none!important}}
