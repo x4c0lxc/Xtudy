@@ -13,7 +13,7 @@ files={f'Xtudy-{version}-Windows-x64-Setup.exe':win/f'Xtudy-{version}-Windows-x6
 assert all(p.is_file() for p in files.values()),'Build both applications and generate signed appcast first.'
 output=root/'output';output.mkdir(exist_ok=True)
 sums=output/f'SHA256SUMS-{version}.txt';sums.write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+name+'\n' for name,p in files.items()));files['SHA256SUMS.txt']=sums
-notes=output/f'release-{version}.md';notes.write_text(f'Xtudy {version}：预习“原文讲义”内嵌整份 PDF，固定左右各半分栏，左侧原文、右侧批注。点击蓝色原文范围后显示对应讲解，默认裁去空白边距，正文适应左侧宽度。支持查看整页、页码跳转、翻页、放大及缩放比例显示，两侧独立滚动。“原文批注”和“查看原文”直接跳转应用内阅读器。PPT 资料需先导出为 PDF，目前不直接导入 .pptx。\n\nWindows 10/11 x64 / Mac Apple Silicon。更新保留学习记录和 AI 配置。Windows 已完成构建及自动检查，尚未在真实 Windows 设备执行安装测试。\n\n安装包、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未商业代码签名，Mac 尚未 Apple 公证。\n')
+notes=output/f'release-{version}.md';notes.write_text(f'Xtudy {version}：新增习题模块，复用预习资料树与内嵌 PDF，点击蓝色板块，依据原文和已有预习注解生成入门4题、中等2题、进阶1题；按难度分类，中等/进阶默认折叠，可按指定数量继续生成，答案弹窗显示。题目按资料与板块保存在本地。独立 AI 配置窗口支持订阅与 API。\n\n两端每次启动检测 GitHub 新版本，有更新即显示独立更新器，自动下载、校验、安装并重启，正在分析时等待任务完成。旧版本仍用原有方式升级到0.8.0。\n\nWindows 10/11 x64 / Mac Apple Silicon。保留学习记录和 AI 配置。Windows 已完成构建与自动检查，尚未在真实 Windows 设备执行安装及更新测试。\n\n安装包、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未商业代码签名，Mac 尚未 Apple 公证。\n')
 probe=subprocess.run([cli,'release','view','v'+version,'--repo',repo,'--json','apiUrl,isDraft'],capture_output=True,text=True)
 if probe.returncode:
  gh('release','create','v'+version,'--repo',repo,'--title','Xtudy '+version,'--notes-file',str(notes),'--target','main','--draft')

@@ -31,7 +31,7 @@ func parseAIJSON(_ text:String) throws -> [String:Any] {var s=text.trimmingChara
  request.httpBody=try JSONSerialization.data(withJSONObject:body)
  if profile != nil {
   let (data,response)=try await URLSession.shared.data(for:request);guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else {throw StudyError("AI 接口返回错误（\((response as? HTTPURLResponse)?.statusCode ?? 0)），请检查地址、密钥、模型和图像支持。")};guard data.count<8_000_000 else{throw StudyError("接口返回内容过大。")};let object=try jsonObject(data)
-  if proto=="agent", object["blocks"] != nil || object["sections"] != nil {return object}
+  if proto=="agent", object["blocks"] != nil || object["sections"] != nil || object["questions"] != nil {return object}
   if let value=object["result"] as? [String:Any],proto=="agent" {return value}
   if let choices=object["choices"] as? [[String:Any]],let message=choices.first?["message"] as? [String:Any],let text=message["content"] as? String {return try parseAIJSON(text)}
   if let text=object["output_text"] as? String {return try parseAIJSON(text)}

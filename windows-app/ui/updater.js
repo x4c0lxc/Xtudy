@@ -1,0 +1,1 @@
+window.xtudyUpdater?.onState(s=>{document.getElementById('message').textContent=s.message;const p=document.querySelector('progress');if(Number.isFinite(s.percent))p.value=s.percent;else p.removeAttribute('value');document.getElementById('retry').hidden=s.stage!=='error'});document.getElementById('retry').onclick=()=>window.xtudyUpdater.retry();

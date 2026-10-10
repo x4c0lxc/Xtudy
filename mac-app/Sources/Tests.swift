@@ -37,6 +37,13 @@ func testLoopback() throws {
 }
 
 func selfTest() throws {
+ let exerciseCounts=["beginner":4,"intermediate":2,"advanced":1]
+ let qs=exerciseCounts.flatMap{level,count in (0..<count).map{["level":level,"question":"\(level) \($0)","answer":"详细答案"]}}
+ let checked=try validateExerciseQuestions(["questions":qs],counts:exerciseCounts)
+ try require(checked.count==7,"默认习题数量错误")
+ try expectFailure{_ = try validateExerciseQuestions(["questions":Array(qs.dropLast())],counts:exerciseCounts)}
+ try expectFailure{_ = try validateExerciseQuestions(["questions":[["level":"advanced","question":"题目","answer":""]]],counts:["advanced":1])}
+ print("PASS: exercise difficulty counts, missing answers and partial output rejection")
  let keywordTerms = groundedKeywordTerms([["en":"bounded function","zh":"有界函数","definition":"具有有限界"],["en":"invented","zh":"虚构","definition":"虚构"],["en":"Bounded function","zh":"重复","definition":"重复"]],pages:[LecturePage(number:3,text:"A bounded function has a finite bound.",image:"",ocr:false)])
  try require(keywordTerms.count == 1 && keywordTerms[0]["pages"] as? [Int] == [3],"关键词原文校验或去重失败")
  print("PASS: source-grounded keywords, page references and deduplication")
