@@ -30,7 +30,7 @@ for name,p in files.items():
   if a['name']==name:gh('api','--method','DELETE',a['apiUrl'].replace('https://api.github.com/',''))
  url=f'https://uploads.github.com/repos/{repo}/releases/{release["id"]}/assets?name='+urllib.parse.quote(name)
  config='header = "Authorization: Bearer '+token+'"\n'
- result=subprocess.run(['curl','--http1.1','--silent','--show-error','--fail-with-body','--connect-timeout','20','--max-time','600','--config','-','--header','Content-Type: application/octet-stream','--data-binary','@'+str(p),url],input=config,text=True,capture_output=True)
+ result=subprocess.run(['curl','--http1.1','--silent','--show-error','--fail-with-body','--connect-timeout','20','--max-time','60','--config','-','--header','Content-Type: application/octet-stream','--data-binary','@'+str(p),url],input=config,text=True,capture_output=True)
  if result.returncode:
   print('Direct upload connection failed; retrying with GitHub CLI:',name,flush=True)
   with tempfile.TemporaryDirectory(prefix='xtudy-release-') as stage:
