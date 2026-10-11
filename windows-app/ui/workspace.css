@@ -26,3 +26,12 @@
 #exerciseReader.source-collapsed .reader-note{border-left-color:transparent}
 #exerciseReader.source-collapsed .reader-toolbar>:not(strong):not(.reader-source-toggle){display:none}
 @media(prefers-reduced-motion:reduce){#exerciseReader .reader-split,#exerciseReader .reader-left{transition:none!important}}
+.usage-records{margin-top:20px}.usage-row{padding:14px 0;border-bottom:1px solid #8791a233}.usage-row p{font-size:14px;line-height:1.7}.last-ai-usage{font-size:13px;color:#7f8da2;line-height:1.8;margin:24px 0}.last-ai-usage:empty{display:none}
+
+.verification-row{display:flex;gap:10px;align-items:center}.verification-row input{flex:1;min-width:0}.verification-row button{flex-shrink:0;white-space:nowrap}
+/* 0.9.2 account identity */
+main{position:relative}.home-account{position:absolute;right:46px;top:24px;display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:24px;background:var(--card-bg,#fff);border:1px solid #c6cedb40;font-size:14px;z-index:2}.account-avatar{width:38px;height:38px;object-fit:cover;border-radius:50%;background:#d1d5dc}#profileAvatar{width:80px;height:80px;margin-top:20px}#homeModule{padding-top:64px}#profileEditor{max-width:520px}#avatarFile{max-width:100%}
+
+html[data-theme=dark] .home-account{background:#202b3c}@media(max-width:650px){.home-account{right:14px;top:14px}}
+
+.keep-login{display:flex;align-items:center;gap:8px;margin-top:18px;font-size:14px}.outline-tools{display:flex;justify-content:flex-end;margin-top:16px}#outline{height:var(--outline-height,65vh);min-height:320px;grid-template-columns:minmax(230px,.88fr) minmax(0,1.45fr);margin-top:12px}#outlineList{display:flex;flex-direction:column;min-height:0;min-width:0}#outlineList .card-head,#outlineList>.footnote{flex:none}#items{flex:1;overflow-y:auto;min-height:0;overscroll-behavior:contain}#outline>.detail{min-height:0;min-width:0;height:100%;overflow:auto;overscroll-behavior:contain}#outline.outline-collapsed{grid-template-columns:minmax(0,1fr)}#outline.outline-collapsed #outlineList{display:none}@media(max-width:650px){#outline{grid-template-columns:minmax(120px,.7fr) minmax(0,1fr)}#outlineList .card-head{padding:12px}#outlineList .card-head h2{font-size:14px}#outlineList .pill{display:none}#outline .item{padding:12px 8px;gap:6px}}

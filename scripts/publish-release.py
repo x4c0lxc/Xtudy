@@ -8,12 +8,12 @@ repo='x4c0lxc/lecture-study-releases'
 def gh(*args):return subprocess.check_output([cli,*args],text=True).strip()
 version=json.loads((root/'windows-app/package.json').read_text())['version']
 assert plistlib.loads((root/'mac-app/Info.plist').read_bytes())['CFBundleShortVersionString']==version
-win=root/'windows-app/output';mac=root/f'mac-app/output/updates-{version}'
+win=root/f'windows-app/output/release-{version}';mac=root/f'mac-app/output/updates-{version}'
 files={f'Xtudy-{version}-Windows-x64-Setup.exe':win/f'Xtudy-{version}-Windows-x64-Setup.exe',f'Xtudy-{version}-Windows-x64-Setup.exe.blockmap':win/f'Xtudy-{version}-Windows-x64-Setup.exe.blockmap','latest.yml':win/'latest.yml',f'Xtudy-{version}-Mac-AppleSilicon.dmg':mac/f'Xtudy-{version}-Mac-AppleSilicon.dmg','appcast.xml':mac/'appcast.xml','UserGuide-zh-CN.md':root/'docs/课前-用户使用指南.md'}
 assert all(p.is_file() for p in files.values()),'Build both applications and generate signed appcast first.'
 output=root/'output';output.mkdir(exist_ok=True)
 sums=output/f'SHA256SUMS-{version}.txt';sums.write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+name+'\n' for name,p in files.items()));files['SHA256SUMS.txt']=sums
-notes=output/f'release-{version}.md';notes.write_text(f'Xtudy {version}：习题阅读器新增“收起原文 / 展开原文”。Windows 主窗口移除原生菜单和标题栏，使用跟随深浅主题的自定义标题栏，提供最小化、最大化/还原和关闭按钮。收起时 PDF 平滑退出，习题区域扩展至整个主体；展开恢复左右分栏。切换保留题目、分类展开状态和原文页码，不重新调用 AI；尊重系统减少动态效果设置。\n\nWindows 10/11 x64 / Mac Apple Silicon。保留学习记录和 AI 配置。Windows 已完成构建与自动检查，尚未在真实 Windows 设备执行安装及更新测试。\n\n安装包、更新清单、用户指南和校验文件见附件。Mac 更新包有 Sparkle EdDSA 签名；Windows 尚未商业代码签名，Mac 尚未 Apple 公证。\n')
+notes=output/f'release-{version}.md';notes.write_text(f'Xtudy {version}：邮箱登录新增“保持登录（30天）”，重启后自动验证并恢复登录，退出账号后清除凭证。知识框架目录与知识点讲解支持独立滚动，新增“收起目录 / 展开目录”按钮。\n\n此版本使用云端邮箱验证码登录与 DeepSeek，无需配置 API；用量统计显示月度占比。讲义和学习记录仍保存在本地。\n\nWindows 10/11 x64 / Mac Apple Silicon。Windows 安装及自动更新仍需在真实 Windows 设备测试。Mac 更新包包含 Sparkle EdDSA 签名；Windows 尚未商业代码签名，Mac 尚未 Apple 公证。\n\n安装包、自动更新清单、用户指南和 SHA256 校验文件见附件。\n')
 probe=subprocess.run([cli,'release','view','v'+version,'--repo',repo,'--json','apiUrl,isDraft'],capture_output=True,text=True)
 if probe.returncode:
  gh('release','create','v'+version,'--repo',repo,'--title','Xtudy '+version,'--notes-file',str(notes),'--target','main','--draft')

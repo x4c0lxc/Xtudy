@@ -25,3 +25,7 @@ mac-app/vendor/Sparkle/
 **/LectureStudyLibrary/
 **/library-location.json
 **/archive-manifest.json
+
+**/cloud-session.enc
+**/service-config.json
+**/admin-key.txt

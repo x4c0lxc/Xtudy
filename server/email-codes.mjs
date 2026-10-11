@@ -1,0 +1,7 @@
+import{randomInt,randomBytes,createHmac,timingSafeEqual}from'node:crypto';
+export function createEmailCodes({send,now=Date.now}){const secret=randomBytes(32),codes=new Map(),emailLimits=new Map();const digest=s=>createHmac('sha256',secret).update(s).digest();const keyOf=(email,purpose)=>email+'|'+purpose;
+ return{
+ async issue({email,password,purpose}){const time=now(),key=keyOf(email,purpose),old=codes.get(key);if(old&&time-old.sent<60000)throw Error('请等待60秒后再发送验证码。');const limit=emailLimits.get(email)||{count:0,until:time+3600000};if(limit.until<time){limit.count=0;limit.until=time+3600000}if(limit.count>=5)throw Error('该邮箱验证码发送过于频繁，请稍后再试。');limit.count++;emailLimits.set(email,limit);const code=String(randomInt(100000,1000000));const entry={digest:digest(key+'|'+password+'|'+code),sent:time,expires:time+300000,attempts:0};codes.set(key,entry);try{await send({email,code,purpose})}catch(e){codes.delete(key);throw e}return{sent:true,retryAfter:60,expiresIn:300}},
+ consume({email,password,purpose,code}){const key=keyOf(email,purpose),entry=codes.get(key);if(!entry||entry.expires<now()){codes.delete(key);throw Error('验证码已失效，请重新获取。')}entry.attempts++;if(entry.attempts>5){codes.delete(key);throw Error('验证码尝试次数过多，请重新获取。')}const match=/^\d{6}$/.test(String(code||''))&&timingSafeEqual(entry.digest,digest(key+'|'+password+'|'+code));if(!match){if(entry.attempts===5)codes.delete(key);throw Error('验证码不正确或账号信息已更改，请重新检查。')}codes.delete(key);return true}
+ };
+}

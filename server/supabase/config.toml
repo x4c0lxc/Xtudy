@@ -1,0 +1,11 @@
+project_id = "xtudy"
+[functions.xtudy]
+verify_jwt = false
+# Login/register must be reachable without a session. Protected routes require an OTP-verified gateway session; raw Auth JWTs are rejected.
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+max_frequency = "60s"
+otp_length = 6
+otp_expiry = 300

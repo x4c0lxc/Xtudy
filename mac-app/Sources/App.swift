@@ -19,7 +19,7 @@ final class StudyWebView: WKWebView {
  func applicationDidFinishLaunching(_ notification: Notification) {
   do { directory = try appDirectory(); credentialsDirectory = directory; auth = try ChatGPTAuth(directory: directory); providers = try ProviderStore(directory: directory); directory = try libraryRoot(base: credentialsDirectory); resources = Bundle.main.resourceURL!; let importURL = directory.appendingPathComponent("pdf-index.json"); if let data = try? Data(contentsOf: importURL) { imports = try JSONDecoder().decode([String: ImportedPDF].self, from: data) }; try FileManager.default.createDirectory(at: directory.appendingPathComponent("PDFs"), withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]) } catch { showAlert("无法读取本机学习记录：\(error.localizedDescription)"); NSApp.terminate(nil); return }
   updateDriver=XtudyUpdateDriver(owner:self);updater=SPUUpdater(hostBundle:Bundle.main,applicationBundle:Bundle.main,userDriver:updateDriver,delegate:self)
-  do {try updater.start();updater.automaticallyChecksForUpdates=true;updater.automaticallyDownloadsUpdates=false;DispatchQueue.main.async { [weak self] in self?.updater.checkForUpdatesInBackground() }} catch { NSLog("Updater failed: %@",error.localizedDescription) }
+  do {try updater.start();updater.automaticallyChecksForUpdates=Bundle.main.infoDictionary?["XtudyLocalTest"] as? Bool != true;updater.automaticallyDownloadsUpdates=false;DispatchQueue.main.async { [weak self] in if Bundle.main.infoDictionary?["XtudyLocalTest"] as? Bool != true {self?.updater.checkForUpdatesInBackground()} }} catch { NSLog("Updater failed: %@",error.localizedDescription) }
   NSApp.setActivationPolicy(.regular); setupMenu()
   let config = WKWebViewConfiguration(); config.userContentController.add(self, name: "study"); config.preferences.javaScriptCanOpenWindowsAutomatically = false
   if let state = try? String(contentsOf: directory.appendingPathComponent("study-state.json"), encoding: .utf8), let data = try? JSONSerialization.data(withJSONObject: [state]), let encoded = String(data: data, encoding: .utf8) { config.userContentController.addUserScript(WKUserScript(source: "window.studySavedState=\(encoded)[0];", injectionTime: .atDocumentStart, forMainFrameOnly: true)) }
@@ -36,7 +36,7 @@ final class StudyWebView: WKWebView {
   let edit = NSMenuItem(); menu.addItem(edit); let editMenu = NSMenu(title: "编辑"); edit.submenu = editMenu; editMenu.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z"); editMenu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x"); editMenu.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c"); editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v"); editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
   let view = NSMenuItem(); menu.addItem(view); let viewMenu = NSMenu(title: "显示"); view.submenu = viewMenu; viewMenu.addItem(withTitle: "放大文字", action: #selector(zoomIn), keyEquivalent: "+").target = self; viewMenu.addItem(withTitle: "缩小文字", action: #selector(zoomOut), keyEquivalent: "-").target = self; NSApp.mainMenu = menu
  }
- @objc func checkUpdates() { updater.checkForUpdates() }
+ @objc func checkUpdates() { if Bundle.main.infoDictionary?["XtudyLocalTest"] as? Bool == true { event("updateStatus",["message":"0.9.0 本机测试版已暂停在线更新。"]); return };updater.checkForUpdates() }
  func updaterShouldPromptForPermissionToCheck(forUpdates updater: SPUUpdater) -> Bool { false }
  func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) { event("updateStatus", ["stage":"downloading", "message":"发现新版本，正在自动下载…"]) }
  func updater(_ updater: SPUUpdater, didDownloadUpdate item: SUAppcastItem) { event("updateStatus", ["stage":"ready", "message":"更新已下载，准备自动安装并重启"]) }
@@ -67,8 +67,12 @@ final class StudyWebView: WKWebView {
   if ["analyze","generateExercises"].contains(action) && !analyzing { analyzeTask = task }
  }
  func perform(_ action: String, args: [String: Any]) async throws -> Any {
+  var args=args;if ["analyze","generateExercises"].contains(action){args["providerID"]=CloudAccount.providerID;args["model"]=CloudAccount.shared.model}
+  if ["analyze","generateExercises"].contains(action) && CloudAccount.shared.token.isEmpty {throw StudyError("请先登录 Xtudy 后使用 AI 功能。")}
   switch action {
-  case "openExerciseConfig": try openExerciseConfig(args); return ["opened":true]
+  case "cloudStatus","cloudSendCode","cloudRegister","cloudLogin","cloudLogout","cloudUsage","cloudBegin","cloudProfile":
+   if ["cloudLogin","cloudRegister","cloudLogout"].contains(action) && analyzing {throw StudyError("请等待当前分析完成再切换账号。")};let result=try await CloudAccount.shared.call(action,args);providers.profiles.removeAll{$0.id==CloudAccount.providerID};if let p=CloudAccount.shared.profile{providers.profiles.append(p)};return result
+  case "openExerciseConfig": throw StudyError("此版本默认使用 DeepSeek。")
   case "exerciseConfig": return exerciseConfiguration
   case "setExerciseConfig": exerciseConfiguration=args; event("exerciseConfig",args); return ["saved":true]
   case "generateExercises": return try await generateExercises(args)
@@ -98,7 +102,7 @@ final class StudyWebView: WKWebView {
   case "choosePDF": choosePDF(); return ["opened": true]
   case "showPDF": guard let id = args["id"] as? String, let page = args["page"] as? Int else { throw StudyError("原文页码无效。") }; try showPDF(id: id, page: page); return ["opened": true]
   case "providers": return providers.profiles.map(\.metadata)
-  case "saveProvider": guard !analyzing else{throw StudyError("请等待分析完成再修改接口。")};return try providers.save(args)
+  case "saveProvider": throw StudyError("此版本由 Xtudy 管理 AI 接口，不支持自定义配置。")
   case "showAnnotated": guard let id=args["courseID"] as? String else{throw StudyError("课程无效。")};try showAnnotated(courseID:id,blockID:args["blockID"] as? String);return ["opened":true]
   case "exportAnnotated": guard let id=args["courseID"] as? String else{throw StudyError("课程无效。")};try exportAnnotated(courseID:id);return ["opened":true]
   case "status": return auth.status()

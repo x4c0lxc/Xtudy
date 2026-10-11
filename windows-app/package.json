@@ -1,8 +1,8 @@
 {
   "name": "lecture-study-windows",
-  "version": "0.8.1",
+  "version": "0.9.4",
   "private": true,
-  "description": "Xtudy\uff1aPDF\u8d44\u6599\u9884\u4e60\u4e0e\u8bcd\u5178",
+  "description": "Xtudy：PDF资料预习与词典",
   "author": "Lecture Study",
   "main": "src/main.cjs",
   "scripts": {
