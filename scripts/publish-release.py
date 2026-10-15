@@ -23,23 +23,13 @@ refresh_docs='--refresh-docs' in sys.argv
 assert info['isDraft'] or refresh_docs,'Refusing to overwrite an already published release.'
 if refresh_docs:files={k:v for k,v in files.items() if k in ('UserGuide-zh-CN.md','SHA256SUMS.txt')}
 release={'id':info['apiUrl'].rsplit('/',1)[-1]}
-token=gh('auth','token')
 for name,p in files.items():
- assets=json.loads(gh('release','view','v'+version,'--repo',repo,'--json','assets'))['assets']
- for a in assets:
-  if a['name']==name:gh('api','--method','DELETE',a['apiUrl'].replace('https://api.github.com/',''))
- url=f'https://uploads.github.com/repos/{repo}/releases/{release["id"]}/assets?name='+urllib.parse.quote(name)
- config='header = "Authorization: Bearer '+token+'"\n'
- result=subprocess.run(['curl','--http1.1','--silent','--show-error','--fail-with-body','--connect-timeout','20','--max-time','60','--config','-','--header','Content-Type: application/octet-stream','--data-binary','@'+str(p),url],input=config,text=True,capture_output=True)
- if result.returncode:
-  print('Direct upload connection failed; retrying with GitHub CLI:',name,flush=True)
-  with tempfile.TemporaryDirectory(prefix='xtudy-release-') as stage:
-   upload=pathlib.Path(stage)/name;shutil.copyfile(p,upload)
-   gh('release','upload','v'+version,'--repo',repo,str(upload),'--clobber')
-  uploaded=json.loads(gh('api',f'repos/{repo}/releases/{release["id"]}/assets'))
-  a=next(asset for asset in uploaded if asset['name']==name)
- else:a=json.loads(result.stdout)
- assert a['name']==name and a['size']==p.stat().st_size and a['digest']=='sha256:'+hashlib.sha256(p.read_bytes()).hexdigest()
+ with tempfile.TemporaryDirectory(prefix='xtudy-release-') as stage:
+  upload=pathlib.Path(stage)/name;shutil.copyfile(p,upload)
+  gh('release','upload','v'+version,'--repo',repo,str(upload),'--clobber')
+ uploaded=json.loads(gh('api',f'repos/{repo}/releases/{release["id"]}/assets'))
+ a=next(asset for asset in uploaded if asset['name']==name)
+ assert a['size']==p.stat().st_size and a['digest']=='sha256:'+hashlib.sha256(p.read_bytes()).hexdigest()
  print('Verified upload:',name,flush=True)
 if '--publish' in sys.argv:print(gh('release','edit','v'+version,'--repo',repo,'--draft=false','--latest'))
 elif refresh_docs:print('Updated user guide and checksums; installer and update manifests retained.')
