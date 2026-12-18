@@ -1064,3 +1064,8 @@ html.translucent-workspace.reader-fullscreen .reader-expanded { visibility: visi
 .reader-lookup input[type=search]{border:1px solid var(--line);background:var(--surface);color:inherit;border-radius:6px;padding:6px;max-width:100%}
 .reader-lookup .library-results{max-height:140px;margin-bottom:0}
 @media(max-width:900px){.reader-toolbar{gap:5px;padding:8px}.reader-note{padding:14px}.reader-left{padding:8px}}
+
+#nativeToast:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+.term-action{margin-top:8px}
+.review-exam-result [data-exam-feedback]:empty,.reader-lookup [role=status]:empty{display:none}
+#xtudyRecoveryDialog .field input{display:block;margin-top:5px}

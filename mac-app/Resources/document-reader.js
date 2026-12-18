@@ -1,6 +1,18 @@
 /* Embedded whole-document reader, shared by macOS and Windows. */
 (()=>{
- const memories=new Map(),cache=new Map(),pending=new Map();let generation=0;const prior=render;
+ const memories=new Map(),cache=new Map(),pending=new Map(),indexes=new Map();
+ function documentIndex(id){
+  if(!indexes.has(id)){
+   const request=nativeCall('documentIndex',{documentID:id}).then(result=>{
+    if(!Array.isArray(result.pages))throw Error('无法生成全文索引。');
+    return result.pages;
+   }).catch(error=>{indexes.delete(id);throw error});
+   indexes.set(id,request);
+   if(indexes.size>4)indexes.delete(indexes.keys().next().value);
+  }
+  return indexes.get(id);
+ }
+let generation=0;const prior=render;
  const memory=(c,mode=workspaceModule)=>{const key=(mode==='exercise'?'exercise:':'study:')+c.id;if(!memories.has(key))memories.set(key,{page:1,blockID:null,zoom:1,fullPage:false,sourceCollapsed:false,...c.readerPositions?.[key]});return memories.get(key)};
  let sourceJump=null;
  window.openEmbeddedSource=(page,blockID)=>{
@@ -73,23 +85,38 @@
   toolbar.append(layout);
   const lookup=document.createElement('button');lookup.className='secondary';lookup.textContent='查找原文';
   const fields=document.createElement('form');fields.className='reader-lookup';fields.hidden=true;
-  const search=document.createElement('input');search.type='search';search.setAttribute('aria-label','查找已分析原文');search.placeholder='查找已分析原文';
+  const search=document.createElement('input');search.type='search';search.setAttribute('aria-label','搜索 PDF 全文');search.placeholder='搜索 PDF 全文';
+  const message=document.createElement('span');message.className='small muted';message.setAttribute('role','status');
   const matches=document.createElement('div');matches.className='library-results';
-  fields.append(search,matches);toolbar.after(fields);
+  fields.append(search,message,matches);toolbar.after(fields);
   lookup.onclick=()=>{fields.hidden=!fields.hidden;lookup.setAttribute('aria-expanded',String(!fields.hidden));if(!fields.hidden)search.focus()};
   lookup.setAttribute('aria-expanded','false');toolbar.append(lookup);
   fields.onsubmit=event=>{event.preventDefault();matches.querySelector('button')?.click()};
+  let lookupTimer;
   search.oninput=()=>{
-   matches.replaceChildren();
-   const query=search.value.trim().toLowerCase();if(!query)return;
-   for(const block of c.sourceBlocks||[])for(const part of block.parts||[]){
-    const offset=part.text?.toLowerCase().indexOf(query);
-    if(!(offset>=0)||matches.childElementCount>=24)continue;
-    const result=document.createElement('button');result.type='button';result.className='secondary';
-    result.textContent='第 '+part.page+' 页 · '+part.text.slice(Math.max(0,offset-12),offset+query.length+22);
-    result.onclick=()=>window.openEmbeddedSource(part.page,block.id);matches.append(result);
-   }
-   if(!matches.children.length)matches.textContent='已分析的原文中没有匹配。';
+   clearTimeout(lookupTimer);matches.replaceChildren();message.textContent='';
+   const originalQuery=search.value,query=originalQuery.trim().toLowerCase();if(!query)return;
+   lookupTimer=setTimeout(async()=>{
+    message.textContent='正在本机索引 PDF，扫描页需要识别…';
+    try{
+     const pages=await documentIndex(c.documentID);
+     if(search.value!==originalQuery||!search.isConnected)return;
+     let total=0;
+     for(const part of pages){
+      const offset=part.text?.toLowerCase().indexOf(query);
+      if(!(offset>=0))continue;
+      total++;if(matches.childElementCount>=40)continue;
+      const result=document.createElement('button');result.type='button';result.className='secondary';
+      result.textContent='第 '+part.number+' 页 · '+part.text.slice(Math.max(0,offset-12),offset+query.length+22);
+      result.onclick=()=>{
+       const block=c.sourceBlocks?.find(b=>b.parts.some(p=>p.page===part.number&&p.text?.toLowerCase().includes(query)));
+       window.openEmbeddedSource(part.number,block?.id);
+      };
+      matches.append(result);
+     }
+     message.textContent=total?total+' 页匹配'+(total>40?'，显示前 40 页':''):'PDF 全文没有匹配。';
+    }catch(error){if(search.value===originalQuery)message.textContent=error.message}
+   },220);
   };
   host.onkeydown=event=>{
    if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='f'){
@@ -153,6 +180,35 @@
   };
   display();note.append(panel);
  }
+ function showCorrection(item,id){
+  if(!window.prepareDocumentAnalysis||!c.sourceBlocks?.some(block=>block.id===id&&block.parts?.some(part=>part.text?.trim())))return;
+  const panel=document.createElement('details');panel.className='source-questions';
+  panel.innerHTML='<summary>纠正这段原文识别</summary><form><label>更正后的段落或有误的句子<textarea class="personal-annotation" maxlength="6000" required></textarea></label><div class="library-actions"><button class="secondary" type="button">仅保存纠正</button><button class="primary" type="submit">按纠正重讲本段</button></div><p class="small muted" role="status">纠正存在本机。重讲时会将本段文本和纠正发送给所选 AI。</p></form><div class="markdown" aria-live="polite"></div>';
+  const form=panel.querySelector('form'),field=form.querySelector('textarea'),status=form.querySelector('[role=status]'),output=panel.lastElementChild;
+  const block=c.sourceBlocks.find(block=>block.id===id);
+  field.value=item.ocrCorrection||block.parts.map(part=>part.text).join('\n').slice(0,6000);
+  function display(){output.innerHTML=item.correctedExplanation?'<h3>按人工纠正生成的讲解</h3>'+studyMarkdown(item.correctedExplanation):''}
+  display();note.append(panel);
+  async function apply(regenerate){
+   const correction=field.value.trim();if(!correction)return;
+   const controls=[...form.querySelectorAll('button')];controls.forEach(button=>button.disabled=true);
+   const previous=item.ocrCorrection,explanation=item.correctedExplanation;
+   try{
+    if(regenerate){
+     const options=window.lectureBridge?await nativeCall('cloudBegin'):await window.prepareDocumentAnalysis();
+     status.textContent='正在重新讲解这一段…';
+     const response=await nativeCall('sourceQuestion',{...options,courseID:c.id,blockID:id,correction,question:'请结合人工纠正后的文字重新讲解这一段，说明推导或公式，保留原文原有语境。'});
+     item.correctedExplanation=response.answer;
+    }else if(correction!==previous)delete item.correctedExplanation;
+    item.ocrCorrection=correction;
+    if(!(await persist())?.saved)throw Error('保存失败，请重试。');
+    display();status.textContent=regenerate?'本段新讲解已保存。':'本段纠正已保存。';
+   }catch(error){item.ocrCorrection=previous;item.correctedExplanation=explanation;status.textContent=error.message}
+   finally{controls.forEach(button=>button.disabled=false)}
+  }
+  form.querySelector('[type=button]').onclick=()=>void apply(false);
+  form.onsubmit=event=>{event.preventDefault();void apply(true)};
+ }
  function showNote(id){if(exercise){m.blockID=id;overlay.querySelectorAll('button').forEach(b=>{b.classList.toggle('selected',b.dataset.block===id);b.setAttribute('aria-pressed',String(b.dataset.block===id))});window.showExerciseBlock?.(c,id,note);return}const item=c.sections.flatMap(s=>s.items).find(i=>i.blockID===id);if(!item)return;m.blockID=id;note.innerHTML='<span class="detail-tag">原文批注</span><h2>'+studyLabelInline(item.title)+'</h2>'+(item.summary?'<div class="summary">'+studyMarkdown(item.summary)+'</div>':'')+(item.explanation?'<h3>原文讲解</h3><div class="markdown">'+studyMarkdown(item.explanation)+'</div>':'')+(item.difficulty?'<h3>难点与前提</h3><div class="markdown">'+studyMarkdown(item.difficulty)+'</div>':'');const annotation=document.createElement('textarea');
  annotation.className='personal-annotation';annotation.setAttribute('aria-label','我的笔记');annotation.placeholder='写下自己对这一段的理解…';annotation.value=item.personalNote||'';
  annotation.oninput=()=>{item.personalNote=annotation.value;remember()};
@@ -161,7 +217,7 @@
  for(const page of new Set(parts.map(part=>part.page).filter(Number.isInteger))){
   const jump=document.createElement('button');jump.className='secondary';jump.textContent='原文 · 第 '+page+' 页';jump.onclick=()=>window.openEmbeddedSource(page,id);note.append(jump);
  }
- sourceQuestions(item,id);
+ sourceQuestions(item,id);showCorrection(item,id);
  if(!item.explanation&&item.sourceExcerpt){const text=document.createElement('p');text.className='source-text';text.textContent=item.sourceExcerpt;note.append(text)}note.scrollTop=0;overlay.querySelectorAll('button').forEach(b=>{const selected=b.dataset.block===id;b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',String(selected))})}
  function zoom(){paper.style.width=(m.zoom*100)+'%';find('[data-reader-scale]').textContent=Math.round(m.zoom*100)+'%'}
  function controls(){input.value=m.page;if(!exercise)showBookmarks();find('[data-reader-prev]').disabled=m.page<=1;find('[data-reader-next]').disabled=!total||m.page>=total}

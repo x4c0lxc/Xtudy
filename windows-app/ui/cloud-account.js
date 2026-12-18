@@ -63,6 +63,38 @@
  function updateCodeButton(){const seconds=Math.max(0,Math.ceil((retryUntil-Date.now())/1000));$('#sendXtudyCode').disabled=sendingCode||seconds>0;$('#sendXtudyCode').textContent=sendingCode?'发送中…':seconds?seconds+'秒后重发':'获取验证码';if(!seconds&&codeTimer){clearInterval(codeTimer);codeTimer=null}}
  $('#xtudyEmail').addEventListener('input',()=>{$('#xtudyCode').value='';$('#xtudyCodeHint').textContent='邮箱已更改，请重新获取验证码。'});$('#xtudyPassword').addEventListener('input',()=>{$('#xtudyCode').value='';$('#xtudyCodeHint').textContent='填写密码后获取验证码；更改密码后需重新获取。'});
  $('#sendXtudyCode').onclick=async()=>{if(sendingCode||retryUntil>Date.now())return;if(!$('#xtudyEmail').checkValidity()||!$('#xtudyEmail').value||$('#xtudyPassword').value.length<8){$('#xtudyAuthError').textContent='请先填写有效邮箱和至少8位密码。';return}if(register&&$('#xtudyPassword').value!==$('#xtudyConfirm').value){$('#xtudyAuthError').textContent='两次输入的密码不一致。';return}sendingCode=true;updateCodeButton();try{const result=await nativeCall('cloudSendCode',{email:$('#xtudyEmail').value.trim(),password:$('#xtudyPassword').value,purpose:register?'register':'login'});retryUntil=Date.now()+(result.retryAfter||60)*1000;$('#xtudyCodeHint').textContent='验证码已发送，请检查收件箱或垃圾邮件。';$('#xtudyAuthError').textContent='';if(codeTimer)clearInterval(codeTimer);codeTimer=setInterval(updateCodeButton,1000)}catch(e){$('#xtudyAuthError').textContent=e.message}finally{sendingCode=false;updateCodeButton()}};
+ const forgot=document.createElement('button');forgot.type='button';forgot.className='text-button';forgot.textContent='忘记密码';
+ $('#xtudyAuthSwitch').before(forgot);
+ const recovery=document.createElement('dialog');recovery.id='xtudyRecoveryDialog';
+ recovery.innerHTML='<h2>找回密码</h2><form><label class="field">账号邮箱<input class="text" type="email" autocomplete="username" required maxlength="254"></label><button class="secondary" type="button" data-recovery-code>获取找回密码邮件</button><label class="field">邮件验证码或找回链接<input class="text" autocomplete="one-time-code" required maxlength="2048"></label><label class="field">新密码<input class="text" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label><label class="field">确认新密码<input class="text" type="password" autocomplete="new-password" required minlength="8" maxlength="128"></label><p role="status"></p><div class="dialog-actions"><button class="primary" type="submit">重置密码</button><button class="secondary" type="button" data-back-to-login>返回登录</button></div></form>';
+ document.body.append(recovery);
+ const recoveryForm=recovery.querySelector('form'),[recoveryEmail,recoveryCode,newPassword,confirmNew]=recoveryForm.querySelectorAll('input');
+ const sendRecovery=recovery.querySelector('[data-recovery-code]'),recoveryStatus=recovery.querySelector('[role=status]');
+ let nextRecovery=0,recoveryTimer;
+ function updateRecovery(){clearTimeout(recoveryTimer);const seconds=Math.ceil((nextRecovery-Date.now())/1000);sendRecovery.disabled=seconds>0;sendRecovery.textContent=seconds>0?seconds+' 秒后重发':'获取找回密码邮件';if(seconds>0&&recovery.open)recoveryTimer=setTimeout(updateRecovery,1000)}
+ forgot.onclick=()=>{const email=$('#xtudyEmail').value;authDialog.close();recoveryForm.reset();recoveryEmail.value=email;recoveryStatus.textContent='';updateRecovery();openStudyDialog(recovery);updateRecovery();recoveryEmail.focus()};
+ recovery.querySelector('[data-back-to-login]').onclick=()=>{const email=recoveryEmail.value;recovery.close();open(false);$('#xtudyEmail').value=email;$('#xtudyPassword').focus()};
+ recovery.addEventListener('close',()=>{clearTimeout(recoveryTimer);recoveryForm.reset()});
+ sendRecovery.onclick=async()=>{
+  if(!recoveryEmail.reportValidity()||Date.now()<nextRecovery)return;
+  sendRecovery.disabled=true;
+  try{
+   const result=await nativeCall('cloudRecoveryCode',{email:recoveryEmail.value.trim()});
+   nextRecovery=Date.now()+(result.retryAfter||60)*1000;
+   recoveryStatus.textContent='如果该邮箱可用于找回账号，请查看收件箱和垃圾邮件。若收到的是链接，请复制链接地址粘贴到此处。';recoveryCode.focus();
+  }catch(e){recoveryStatus.textContent=e.message}
+  finally{updateRecovery()}
+ };
+ recoveryForm.onsubmit=async event=>{
+  event.preventDefault();
+  if(newPassword.value!==confirmNew.value){recoveryStatus.textContent='两次输入的新密码不一致。';return}
+  const submit=recoveryForm.querySelector('[type=submit]');submit.disabled=true;
+  try{
+   await nativeCall('cloudRecoverPassword',{email:recoveryEmail.value.trim(),code:recoveryCode.value,password:newPassword.value});
+   const email=recoveryEmail.value;recovery.close();open(false);$('#xtudyEmail').value=email;toast('密码已重置，请使用新密码登录。');
+  }catch(e){recoveryStatus.textContent=e.message}
+  finally{submit.disabled=false}
+ };
  let currentUser=null,pendingAvatar=null;
  const grayAvatar='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" rx="40" fill="#d1d5dc"/><circle cx="40" cy="30" r="14" fill="#8e98a6"/><path d="M14 73a26 26 0 0 1 52 0" fill="#8e98a6"/></svg>');
  const userButton=document.createElement('button');userButton.id='homeAccount';userButton.className='home-account';userButton.innerHTML='<img class="account-avatar" alt="账户头像"><span></span>';homePage.before(userButton);

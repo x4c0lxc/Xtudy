@@ -585,8 +585,28 @@
     }
    }
    reviewPanel.append(close,heading,filter,list);
-   review.onclick=()=>{paintMistakes();review.after(reviewPanel);reviewPanel.showModal()};
+   review.onclick=()=>{paintMistakes();review.after(reviewPanel);openStudyDialog(reviewPanel)};
    updateLabel();tools.append(review);
+  }
+  const vocabulary=dictionaries.flatMap(group=>group.entries.map(term=>({...term,group:group.name})));
+  if(vocabulary.length||mistakes.length){
+   const mobile=document.createElement('button');mobile.className='secondary';mobile.textContent='导出手机复习包';
+   mobile.onclick=async()=>{
+    mobile.disabled=true;
+    try{
+     const due=mistakes.filter(({q})=>!q.reviewDue||q.reviewDue<=Date.now());
+     const questions=(due.length?due:mistakes).slice(0,30);
+     const words=vocabulary.slice(-60).reverse();
+     const escapeLines=text=>esc(text).replace(/\n/g,'<br>');
+     const cards=questions.map(({row,q})=>'<details><summary>'+escapeLines(q.question)+'</summary><p>'+esc(row.title)+'</p><p>'+escapeLines(q.answer)+'</p>'+(q.mistakeNote?'<p class="muted">'+escapeLines(q.mistakeNote)+'</p>':'')+'</details>').join('');
+     const terms=words.map(term=>'<details><summary>'+esc(term.en)+'</summary><p>'+esc(term.zh)+'</p><p>'+escapeLines(term.definition)+'</p></details>').join('');
+     const html='<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;unsafe-inline&#39;"><title>Xtudy 离线复习</title><style>body{font:16px/1.65 system-ui;margin:auto;max-width:38rem;padding:22px;background:#f6f8fc;color:#182238}details{background:white;border:1px solid #dbe3f4;border-radius:12px;margin:8px 0;padding:12px;overflow-wrap:anywhere}summary{cursor:pointer;font-weight:600}.muted{color:#51627e}@media(prefers-color-scheme:dark){body{background:#131926;color:#f3f6ff}details{background:#1d2738;border-color:#4d5971}.muted{color:#b6c2d7}}@media print{details{break-inside:avoid}}</style></head><body><h1>Xtudy 离线复习</h1><p class="muted">点开卡片查看答案。包含 '+questions.length+' 道错题和 '+words.length+' 个词条。</p>'+(cards?'<h2>错题</h2>'+cards:'')+(terms?'<h2>词汇</h2>'+terms:'')+'</body></html>';
+     const result=await nativeCall('saveReviewKit',{html});
+     if(result.saved)toast('手机复习包已保存，可发送到手机后用浏览器离线打开。');
+    }catch(error){toast(error.message)}
+    finally{mobile.disabled=false}
+   };
+   tools.append(mobile);
   }
   const view=document.createElement('button');view.className='secondary';view.textContent=uiSettings.compactLibrary?'牌盒视图':'列表视图';
   view.onclick=()=>{uiSettings.compactLibrary=!uiSettings.compactLibrary;persist();paintHome()};
@@ -612,6 +632,14 @@
    if(!boxDrag)paintHome(request);
   }catch(error){if(request===homeRequest)toast(error.message)}
  };
+ document.addEventListener('keydown',event=>{
+  if(document.querySelector('dialog[open]'))return;
+  const target=event.target.closest?.('[data-archive-box],[data-box-card],[data-study-term],[data-course]');
+  if(!target||(event.key!=='ContextMenu'&&!(event.key==='F10'&&event.shiftKey)))return;
+  event.preventDefault();const rect=target.getBoundingClientRect();
+  target.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:rect.left,clientY:rect.bottom}));
+  context.querySelector('button:not([disabled])')?.focus({preventScroll:true});
+ });
  document.addEventListener('keydown',event=>{
   if((event.metaKey||event.ctrlKey)&&event.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]')){
    event.preventDefault();selectWorkspace('home');paintHome();$('#librarySearch')?.focus();
@@ -723,6 +751,11 @@
   root.classList.add('reader-direct');
   showWorkspace(mode);
  }
+ window.openStudyDocument=id=>{
+  const course=courses.find(lecture=>lecture.id===id);
+  if(course)enterDocument(course,'study',course.documentID?'source':'outline');
+ };
+ const openedCards=new Set();
  function openCard(row,card=null,studyTab='source'){
   if(busy){toast('请等待当前分析完成。');return}
   if(!row.course){window.studyEvent({name:'openDocumentImport',data:{id:row.key}});return}
@@ -730,11 +763,16 @@
   if(mode==='exercise'&&!course.documentID){toast('这份讲义没有 PDF 原文，无法打开原文习题。');return}
   if(course.documentID&&(mode==='exercise'||studyTab==='source'))void window.prepareReaderOpening?.(course,mode).catch(()=>{});
   const open=()=>enterDocument(course,mode,studyTab);
-  if(card&&window.openWithCardMotion)window.openWithCardMotion(card,open);else open();
+  if(card&&window.openWithCardMotion&&!openedCards.has(course.id)){
+   window.openWithCardMotion(card,()=>{openedCards.add(course.id);return open()});
+  }else{
+   const destination=open();
+   if(card&&destination)window.animateWorkspacePane?.(destination);
+  }
  }
  let moving=false;
- async function moveCard(row,target){
-  if(moving||(row.course?row.box:row.destination)===target||(!row.course&&!['ready','retry'].includes(row.phase))||!archives.some(archive=>archive.id===target))return;
+ async function moveCard(row,target,allowUndo=true){
+  if(moving||(row.course?row.box:row.destination)===target||(!row.course&&!['ready','retry'].includes(row.phase))||(target!==''&&!archives.some(archive=>archive.id===target)))return;
   const previous=row.course?.archiveID,previousPending=homeDocuments[row.key];
   moving=true;
   if(row.course)row.course.archiveID=target;else homeDocuments[row.key]=target;
@@ -743,6 +781,11 @@
    if(!result?.saved)throw Error('归档移动未保存，请重试。');
    if(!row.course)window.studyEvent({name:'pdfImportRefiled',data:{id:row.key,archiveID:target}});
    paintHome();renderNavigation();
+   const from=row.course?previous:previousPending;
+   if(allowUndo)toast('已移至'+(archives.find(archive=>archive.id===target)?.name||'未归档'),()=>{
+    const updated=boxDocuments().find(document=>document.key===row.key);
+    if(updated&&(updated.course?updated.box:updated.destination)===target)void moveCard(updated,from||'',false);
+   },'撤销');
    return true;
   }catch(error){
    if(row.course)row.course.archiveID=previous;

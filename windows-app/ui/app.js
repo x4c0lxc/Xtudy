@@ -18,8 +18,24 @@ try{const preferences=JSON.parse(window.studySavedState||'{}');selectedModel=pre
 function uuid(){return crypto.randomUUID?crypto.randomUUID():'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=crypto.getRandomValues(new Uint8Array(1))[0]&15;return(c==='x'?r:(r&3)|8).toString(16)})}
 function nativeCall(action,args={}){return new Promise((resolve,reject)=>{const id=uuid();nativePending.set(id,{resolve,reject});try{window.webkit.messageHandlers.study.postMessage({id,action,args})}catch{nativePending.delete(id);reject(Error('本机应用连接失败，请重新打开「Xtudy」。'))}})}
 window.studyReceive=envelope=>{const p=nativePending.get(envelope.id);if(!p)return;nativePending.delete(envelope.id);envelope.error?p.reject(Error(envelope.error)):p.resolve(envelope.result)};
-function toast(message){$('#nativeToast').textContent=message;$('#nativeToast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#nativeToast').classList.add('hidden'),7000)}
-function showDialog(selector){if(!$(selector).open)$(selector).showModal()}
+function toast(message,action,label){
+ const notice=$('#nativeToast');notice.setAttribute('role','status');notice.textContent=message;
+ if(action&&label){const button=document.createElement('button');button.className='secondary';button.textContent=label;
+ button.onclick=()=>{notice.classList.add('hidden');void action()};notice.append(' ',button)}
+$('#nativeToast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#nativeToast').classList.add('hidden'),7000)}
+const dialogOpeners=new WeakMap();
+function openStudyDialog(dialog){
+ if(dialog.open)return;
+ dialogOpeners.set(dialog,document.activeElement);
+ dialog.showModal();
+}
+function showDialog(selector){openStudyDialog($(selector))}
+document.addEventListener('close',event=>{
+ const dialog=event.target,opener=dialogOpeners.get(dialog);
+ dialogOpeners.delete(dialog);
+ if(opener?.isConnected&&!document.querySelector('dialog[open]'))opener.focus({preventScroll:true});
+},true);
+
 function renderPDFInput(){const pdf=importedPDF;$('#pdfInfo').classList.toggle('hidden',!pdf);$('#textInput').classList.toggle('hidden',!!pdf);$('#charCount').classList.toggle('hidden',!!pdf);if(pdf){$('#pdfName').textContent=pdf.name;$('#pdfMeta').textContent=`共 ${pdf.pageCount} 页 · 使用文件页码 · 默认选择整份资料`;$('#pageStart').max=pdf.pageCount;$('#pageEnd').max=pdf.pageCount}}
 window.studyEvent=event=>{if(event.name==='updateStatus'){$('#updateStatus').textContent=event.data.message;return}if(event.name==='pdfImported'){importedPDF=event.data;$('#lectureTitle').value=importedPDF.name;$('#pageStart').value=1;$('#pageEnd').value=importedPDF.pageCount;$('#importError').textContent='';renderPDFInput();showDialog('#importDialog')}else if(event.name==='progress'){$('#importError').textContent=event.data.message;$('#importError').style.color='#2b60e9'}else if(event.name==='error'){toast(event.data.message)}else if(event.name==='openAccounts'){showAccounts()}else if(event.name==='showAnalysis'){showDialog('#importDialog')}};
 const baseRender=render;render=function(){baseRender();const c=current(),i=items()[selected]||items()[0];if(c.documentID){const pages=Array.isArray(i?.pages)?i.pages:[];const cite=document.createElement('div');cite.innerHTML=pages.map(p=>`<button class="page-link" data-pdf-page="${Number(p)}">查看原文 · 第 ${Number(p)} 页</button>`).join('');$('#detail').append(cite);$('#source').textContent='';const head=document.createElement('div');head.className='source-head';head.innerHTML='<span>本机 PDF 原文</span><button class="secondary" data-pdf-page="'+Number(c.pageRange?.[0]||1)+'">打开 PDF</button>';const text=document.createElement('div');text.className='source-text';text.textContent=c.source;$('#source').append(head,text)}$('#sub').textContent=(c.subtitle||'英文 PDF 讲义 · 中文预习笔记')+(c.analysisProvider?' · '+c.analysisProvider:'')};

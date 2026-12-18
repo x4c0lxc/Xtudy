@@ -347,11 +347,11 @@
    host.innerHTML=heading+`<div class="review-table-scroll"><table class="review-vocabulary"><caption>学术单词表</caption><thead><tr><th scope="col">术语</th><th scope="col">释义</th><th scope="col">原文语境</th></tr></thead><tbody>${value.words.map(word=>`<tr><th scope="row">${esc(word.term)}</th><td>${esc(word.meaning)}</td><td>${esc(word.context)}</td></tr>`).join('')}</tbody></table></div>`;
   }else{
    let ordinal=0;
-   host.innerHTML=heading+`<div class="review-export"><h3>复习试卷 <span class="muted small">总分 ${value.totalPoints}</span></h3><button type="button" class="secondary" id="reviewExportExam">导出试卷和答案 PDF</button></div>`+value.groups.map(group=>
+   host.innerHTML=heading+`<div class="review-export"><h3>复习试卷 <span class="muted small">总分 ${value.totalPoints}</span></h3><button type="button" class="secondary" id="reviewExportExam">导出试卷和答案 PDF</button></div><p id="examScoreStatus" role="status"></p><button type="button" class="secondary" id="gradeExam">核对作答与评分</button>`+value.groups.map(group=>
     `<section class="review-exam-result"><h4>${esc(kinds[group.kind])} · ${group.points} 分</h4>${group.questions.map(question=>
      `<article><div class="markdown"><strong>${++ordinal}．<small>（${question.points} 分）</small></strong>${studyMarkdown(question.stem)}</div>
       ${question.choices.length?`<ol type="A">${question.choices.map(choice=>`<li>${esc(choice)}</li>`).join('')}</ol>`:''}
-      <label>我的作答<textarea class="personal-annotation" data-exam-response="${ordinal-1}">${esc(question.response||'')}</textarea></label><details><summary>查看答案</summary><p>${esc(question.answer)}</p><div class="markdown">${studyMarkdown(question.explanation)}</div></details></article>`
+      <label>我的作答<textarea class="personal-annotation" data-exam-response="${ordinal-1}">${esc(question.response||'')}</textarea></label>${group.kind==='written'?'<label>大题自评（满分 '+question.points+'） <input class="text" type="number" data-exam-score="'+(ordinal-1)+'" min="0" max="'+question.points+'" value="'+esc(question.selfScore??'')+'"></label>':''}<p class="small" data-exam-feedback="${ordinal-1}"></p><details><summary>查看答案</summary><p>${esc(question.answer)}</p><div class="markdown">${studyMarkdown(question.explanation)}</div></details></article>`
     ).join('')}</section>`
    ).join('');
    const history=reviewResults.get(archiveID)?.pastExams||[];
@@ -368,6 +368,35 @@
     field.oninput=()=>{questions[Number(field.dataset.examResponse)].response=field.value};
     field.onchange=()=>{uiSettings.courseReviews=Object.fromEntries(reviewResults);void persist()};
    }
+   for(const field of host.querySelectorAll('[data-exam-score]')){
+    field.onchange=()=>{
+     questions[Number(field.dataset.examScore)].selfScore=field.value&&field.checkValidity()?Number(field.value):null;
+     uiSettings.courseReviews=Object.fromEntries(reviewResults);void persist();
+    };
+   }
+   function scoreExam(){
+    let cursor=0, objective=0, objectiveTotal=0, written=0, writtenTotal=0, ungraded=0;
+    for(const group of value.groups)for(const question of group.questions){
+     const feedback=host.querySelector('[data-exam-feedback="'+(cursor++)+'"]');
+     if(group.kind==='written'){
+      writtenTotal+=question.points;
+      const scored=Number.isInteger(question.selfScore)&&question.selfScore>=0&&question.selfScore<=question.points;
+      if(scored)written+=question.selfScore;else ungraded++;
+      feedback.textContent=scored?'已自评 '+question.selfScore+' / '+question.points:'大题待自评，请参照下方答案。';
+     }else{
+      objectiveTotal+=question.points;
+      const submitted=(question.response||'').normalize('NFKC').trim().toUpperCase();
+      const answer=group.kind==='choice'?submitted.replace(/^([A-D])(?:[.、。)）].*)?$/,'$1'):
+       ({'对':'正确','错':'错误','是':'正确','否':'错误','√':'正确','×':'错误','TRUE':'正确','FALSE':'错误'}[submitted]||submitted);
+      const correct=answer===question.answer;
+      if(correct)objective+=question.points;
+      feedback.textContent=correct?'正确 · '+question.points+' 分':submitted?'错误 · 正确答案 '+question.answer:'未作答 · 0 分';
+     }
+    }
+    $('#examScoreStatus').textContent='客观题 '+objective+' / '+objectiveTotal+' 分 · 大题自评 '+written+' / '+writtenTotal+' 分'+(ungraded?' · '+ungraded+' 道大题待自评':'')+' · 合计 '+(objective+written)+' / '+value.totalPoints+' 分';
+   }
+   $('#gradeExam').onclick=()=>{value.scored=true;scoreExam();void persist()};
+   if(value.scored)scoreExam();
    $('#reviewExportExam').onclick=exportExam;
   }
  }
@@ -413,7 +442,7 @@
   reviewBusy=true;updateReview();
   status.textContent='正在根据所选原文生成…';
   try{
-   const options=await window.prepareDocumentAnalysis();
+   const options=window.lectureBridge?{}:await window.prepareDocumentAnalysis();
    const value=await nativeCall('lectureReview',{...options,tool,source,difficulty:$('#reviewDifficulty').value,groups,...(style?{styleReference:styleReference.text}:{})});
    const archiveResults=reviewResults.get(target)||{};
    if(tool==='exam'){

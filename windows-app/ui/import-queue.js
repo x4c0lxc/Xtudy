@@ -1,5 +1,11 @@
 (() => {
  const jobs=new Map();
+ const checkpoints=new Map(Object.entries(uiSettings.importCheckpoints||{}));
+ async function saveCheckpoints(){
+  uiSettings.importCheckpoints=Object.fromEntries(checkpoints);
+  return (await persist())?.saved===true;
+ }
+
  const excludedPDFs=new Set(Array.isArray(uiSettings.removedImportPDFs)?uiSettings.removedImportPDFs:[]);
  const states={queued:'等待导入',copying:'正在导入',ready:'待分析',waiting:'等待分析',analyzing:'正在分析',saving:'正在保存',cancelling:'正在取消',completed:'已完成',failed:'导入失败',retry:'待重试'};
  const button=document.createElement('button');
@@ -61,9 +67,16 @@
  }
  $('#importJobRetry').onclick=()=>{
   if(viewingJob?.phase!=='retry')return;
-  viewingJob.phase='waiting';
-  viewingJob.message='';
-  renderQueue();pump();
+  const job=viewingJob;
+  void (async()=>{
+   try{
+    const options=await window.prepareDocumentAnalysis?.()||{};
+    if(jobs.get(job.id)!==job||job.phase!=='retry')return;
+    // A different provider has a different checkpoint fingerprint.
+    if(options.providerID&&options.providerID!==job.inputs.providerID)throw Error('请切回该任务原来的分析服务，或重新设置任务。');
+    job.phase='waiting';job.message='';renderQueue();pump();
+   }catch(error){toast(error.message)}
+  })();
  };
  const history=document.createElement('dialog');
  history.innerHTML='<h2>分析记录</h2><p role="status"></p><div style="max-height:55vh;overflow:auto"></div><form method="dialog"><button>关闭</button></form>';
@@ -96,6 +109,11 @@
  $('#importJobCancel').onclick=()=>{if(viewingJob)cancelJob(viewingJob)};
  let generating=false;
  let preparing=false, batchMode=false, running=0, commit=Promise.resolve();
+ for(const [id,checkpoint] of checkpoints){
+  if(checkpoint.kind==='text'&&typeof checkpoint.inputs?.text==='string'&&archives.some(archive=>archive.id===checkpoint.inputs.archiveID)){
+   jobs.set(id,{...checkpoint,id,text:checkpoint.inputs.text,phase:'retry',message:'可继续上次的分析。'});
+  }
+ }
  let activeTextID='';
  let autoOpenID='';
  let pickerTargets=null;
@@ -380,7 +398,10 @@
    for(const item of data.items){
     if(restored&&excludedPDFs.has(item.id))continue;
     const archiveID=restored?homeDocuments[item.id]:targets.archiveID;
-    jobs.set(item.id,{...item,...targets,archiveID,phase:restored?'ready':'queued'});
+    const checkpoint=restored?checkpoints.get(item.id):null;
+    const usable=checkpoint?.analysisID&&checkpoint.inputs?.documentID===item.id&&archives.some(archive=>archive.id===checkpoint.inputs.archiveID);
+    jobs.set(item.id,{...item,...targets,archiveID,phase:restored?'ready':'queued',
+     ...(usable?{...checkpoint,phase:'retry',message:'任务已恢复，继续时会读取已保存的进度。'}:{})});
    }
    if(!restored){
     if(data.fromPicker){clearTimeout(pickerTimer);pickerTargets=null}
@@ -479,7 +500,10 @@
    await save;
    job.phase='completed';
    job.message='';
+   checkpoints.delete(job.id);
+   void saveCheckpoints();
    if(jobs.get(job.id)===job)jobs.delete(job.id);
+   toast('已分析并保存《'+job.name+'》',()=>{if(busy)return;active=result.id;selected=0;selectWorkspace('study');window.openStudyDocument?.(result.id)},'打开资料');
   }catch(error){
    job.message=job.phase==='cancelling'?'已取消':error.message;
    job.phase='retry';
@@ -487,8 +511,16 @@
    running--;renderQueue();pump();
   }
  }
+ window.addEventListener('offline',()=>{
+  for(const job of jobs.values())if(job.phase==='waiting'){job.phase='retry';job.message='离线，联网后可继续'}
+  renderQueue();
+ });
  function pump(){
-  while(running<3){
+  if(navigator.onLine===false){
+   for(const job of jobs.values())if(job.phase==='waiting'){job.phase='retry';job.message='离线，联网后可继续'}
+   renderQueue();return;
+  }
+  while(running<(window.lectureBridge?1:3)){
    const next=[...jobs.values()].find(job=>job.phase==='waiting');
    if(!next)return;
    void runJob(next);
@@ -523,6 +555,7 @@
    if(job){
     jobs.delete(id);
     removed.push(job);
+    checkpoints.delete(id);
     if(job.kind!=='text'&&job.phase!=='completed'&&!deleted)excludedPDFs.add(id);
    }
    if(deleted)excludedPDFs.delete(id);
@@ -531,6 +564,7 @@
   // Drop waiting entries before cancelling active jobs so they cannot start in the freed slots.
   const active=removed.filter(job=>job.phase==='analyzing');
   for(const job of active)nativeCall('cancelAnalysis',{jobID:job.analysisID}).catch(error=>toast(error.message));
+  uiSettings.importCheckpoints=Object.fromEntries(checkpoints);
   saveRemovedImports();
   renderQueue();
  }
@@ -559,6 +593,14 @@
     job.analysisID=uuid();
     job.phase='waiting';job.message='';
    });
+   for(const job of wanted){
+    checkpoints.set(job.id,{inputs:job.inputs,analysisID:job.analysisID,archiveID:job.archiveID,kind:job.kind,name:job.name});
+   }
+   if(!await saveCheckpoints()){
+    for(const job of wanted){job.phase='ready';checkpoints.delete(job.id)}
+    uiSettings.importCheckpoints=Object.fromEntries(checkpoints);
+    throw Error('无法保存分析任务，请检查本机存储后重试。');
+   }
    $('#importDialog').close();
    importedPDF=null;activeTextID='';replacingCourse=null;
    pdfArchiveTarget='';pdfDictionaryTarget='';batchMode=false;
