@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>Xtudy</string>
+	<string>Xtudy Preview</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -22,15 +22,15 @@
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.eric.lecturestudy</string>
+	<string>com.eric.lecturestudy.preview</string>
 	<key>CFBundleName</key>
-	<string>Xtudy</string>
+	<string>Xtudy Preview</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.9.5</string>
+	<string>0.9.9</string>
 	<key>CFBundleVersion</key>
-	<string>28</string>
+	<string>36</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>NSAppTransportSecurity</key>
@@ -47,12 +47,14 @@
 	<key>SUCheckInterval</key>
 	<integer>21600</integer>
 	<key>SUEnableAutomaticChecks</key>
-	<true/>
+	<false/>
 	<key>SUFeedURL</key>
 	<string>https://github.com/x4c0lxc/lecture-study-releases/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>/ZuSvR7ZD3EUPO5PGNxI1OB9qXF4stfd7PB5djjAIyg=</string>
 	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
+	<key>XtudyLocalTest</key>
 	<true/>
 </dict>
 </plist>

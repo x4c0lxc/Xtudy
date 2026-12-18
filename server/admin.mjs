@@ -1,4 +1,4 @@
-import{createCloudAdmin}from'./cloud-admin.mjs';
+import{createCloudAdmin,updateCloudAccount}from'./cloud-admin.mjs';
 import{randomBytes,createHash,timingSafeEqual}from'node:crypto';import{readFileSync,writeFileSync,existsSync,chmodSync}from'node:fs';
 const digest=s=>createHash('sha256').update(s).digest();
 export function createAdmin({db,directory,config}){
@@ -26,7 +26,20 @@ export function createAdmin({db,directory,config}){
  const monthly=db.prepare("SELECT user_id,coalesce(sum(case when cost IS NOT NULL AND currency='CNY' then cost else 0 end),0) cost,sum(case when cost IS NULL OR currency!='CNY' then 1 else 0 end) pending FROM usage WHERE created>=? AND created<? GROUP BY user_id").all(start,end);for(const u of users){const value=monthly.find(r=>r.user_id===u.id);u.month=month;u.monthly_cost=value?.cost||0;u.monthly_pending=value?.pending||0}
  const usage=db.prepare('SELECT g.id,u.email,g.model,g.input,g.output,g.cache_hit,g.cost,g.currency,g.created,g.api_calls FROM usage_operations g JOIN users u ON u.id=g.user_id ORDER BY g.id DESC LIMIT 200').all();const costs=db.prepare('SELECT currency,sum(cost) total FROM usage_operations WHERE cost IS NOT NULL GROUP BY currency').all();const totals=db.prepare('SELECT count(*) requests,coalesce(sum(input+output),0) tokens,sum(case when cost IS NULL then 1 else 0 end) unpriced FROM usage_operations').get();const days=db.prepare("SELECT strftime('%Y-%m-%d',created/1000,'unixepoch','+8 hours') day,sum(input+output) tokens,count(*) requests FROM usage_operations GROUP BY day ORDER BY day DESC LIMIT 14").all().reverse();
  return json(200,{local:true,...config.publicState(),users,usage,costs,totals,days,audit:db.prepare('SELECT a.id,u.email,a.action,a.created FROM admin_audit a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.id DESC LIMIT 30').all()})}
- if(config.value.cloudEnabled&&['/admin/user','/admin/test-models'].includes(route))return json(409,{error:'云端管理当前只读；账号权限请在 Supabase 修改。'});
+ if(route==='/admin/cloud-user'&&req.method==='POST'){
+  if(!config.value.cloudEnabled)return json(409,{error:'请先连接云端。'});
+  const {id,action,dailyLimit}=await body(req);
+  if(typeof id!=='string'||!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)||
+   !['delete','restore','reset','limit'].includes(action)||
+   (action==='limit'&&dailyLimit!==null&&(!Number.isSafeInteger(dailyLimit)||dailyLimit<0||dailyLimit>10000000))){
+   return json(400,{error:'账号操作或每日额度上限无效。'});
+  }
+  try{
+   await updateCloudAccount(config.value,{id,action,dailyLimit});
+   return json(200,{saved:true});
+  }catch(e){return json(502,{error:e.message})}
+ }
+ if(config.value.cloudEnabled&&['/admin/user','/admin/test-models'].includes(route))return json(409,{error:'当前已连接云端。请使用云端用户管理操作。'});
  if(route==='/admin/config'&&req.method==='POST'){try{const input=await body(req);if(input.cloudEnabled){const candidate={...config.value,...input,supabaseServiceKey:input.supabaseServiceKey?.trim()||config.value.supabaseServiceKey};if(candidate.supabaseUrl!=='https://dpubidpfvhronyxuzdlv.supabase.co'||!candidate.supabaseServiceKey)return json(400,{error:'请填写 Xtudy 项目地址及服务端管理密钥。'});await createCloudAdmin(candidate)()}return json(200,config.save(input))}catch(e){return json(400,{error:e.message})}}
  if(route==='/admin/test-models'&&req.method==='POST'){if(!config.value.apiKey)return json(400,{error:'请先保存 DeepSeek API Key。'});try{const response=await fetch('https://api.deepseek.com/models',{headers:{Authorization:'Bearer '+config.value.apiKey},signal:AbortSignal.timeout(20000),redirect:'error'});if(!response.ok)return json(400,{error:'DeepSeek 验证失败，请检查 Key、账户状态或网络。'});const value=await response.json();return json(200,{models:(value.data||[]).map(m=>m.id).filter(id=>typeof id==='string'),saved:true})}catch{return json(502,{error:'无法连接 DeepSeek，请稍后重试。'})}}
  if(route==='/admin/user'&&req.method==='POST'){const input=await body(req);if(!db.prepare('SELECT id FROM users WHERE id=?').get(input.id))return json(404,{error:'用户不存在。'});if(!['free','pro'].includes(input.membership)||typeof input.blocked!=='boolean'||!Number.isSafeInteger(input.dailyLimit)||input.dailyLimit<0||input.dailyLimit>10000000||!(input.expires===null||(Number.isSafeInteger(input.expires)&&input.expires>0)))return json(400,{error:'会员状态、日期或额度无效。'});

@@ -11,3 +11,23 @@ test('explanation repairs only failing block, retains original context and repor
 test('invalid JSON is repairable; explanation retries bounded, API failures and cancellation never retried',async()=>{const{explanationWithRepair}=require('../src/grounding.cjs');const{AIOutputFormatError}=require('../src/ai.cjs');const opts={request:{},content:[],label:'Proof'};let n=0;await explanationWithRepair({...opts,call:async()=>{if(!n++)throw new AIOutputFormatError('bad JSON');return goodExplanation()}});assert.equal(n,2);n=0;await assert.rejects(explanationWithRepair({...opts,call:async()=>{n++;return{sections:[]}}}),/Proof.*纠错两次.*sections/);assert.equal(n,3);n=0;await assert.rejects(explanationWithRepair({...opts,call:async()=>{n++;throw Error('402')}}),/402/);assert.equal(n,1);const ac=new AbortController();ac.abort();n=0;await assert.rejects(explanationWithRepair({...opts,signal:ac.signal,call:async()=>{n++}}));assert.equal(n,0)});
 test('local endpoints cover every anchor once despite stale, overlapping or nonexistent model ends',()=>{const{planFromStarts}=require('../src/grounding.cjs'),a=anchorsFromPages(pages);for(let mask=0;mask<8;mask++){const selected=a.filter((_,i)=>!i||(mask&(1<<(i-1))));const ranges=selected.map((x,i)=>({start:x.id,end:i%2?'invented':a.at(-1).id,label:'Semantic block '+i}));const blocks=planFromStarts(ranges,a,pages);assert.equal(blocks.flatMap(b=>b.parts.map(p=>p.text)).join('\n'),a.flatMap(x=>x.parts.map(p=>p.text)).join('\n'));assert.equal(blocks.length,selected.length)}assert.throws(()=>planFromStarts([{start:'invented',label:'bad'}],a,pages),/起点不存在/);assert.throws(()=>planFromStarts([{start:a[0].id,label:'A'},{start:a[0].id,label:'B'}],a,pages),/重复/);assert.throws(()=>planFromStarts([{start:a[0].id,label:'A'},{start:a[2].id,label:'B'},{start:a[1].id,label:'C'}],a,pages),/顺序错误/)});
 test('17th-block p6-r1038 adjacency regression is eliminated without dropping source',()=>{const{planFromStarts}=require('../src/grounding.cjs');const p=Array.from({length:6},(_,i)=>({number:i+1,media:[0,0,612,792],image:'',lines:[0,1038,2000].map((start,j)=>({start,text:`Page ${i+1} original ${j}`,rect:[40,700-j*30,400,14]}))}));const a=anchorsFromPages(p),ranges=a.map((x,i)=>({start:x.id,end:a[Math.min(i+1,a.length-1)].id,label:'Block '+(i+1)}));assert.equal(ranges[16].start,'p6-r1038');assert.throws(()=>planBlocks(ranges,a,p),/起点应为/);const blocks=planFromStarts(ranges,a,p);assert.equal(blocks.length,18);assert.equal(blocks.flatMap(b=>b.parts).map(p=>p.text).join('\n'),a.flatMap(a=>a.parts).map(p=>p.text).join('\n'))});
+
+test('an interrupted analysis resumes from persisted blocks without regenerating finished work',async()=>{
+ const options={title:'Checkpoint',pages};
+ let checkpoint,calls=0;
+ await assert.rejects(analyze({...options,saveCheckpoint:async value=>{checkpoint=JSON.parse(JSON.stringify(value))},call:async()=>{
+  calls++;
+  if(calls===1)return {blocks:[{start:'p1-r0',label:'first'},{start:'p2-r0',label:'second'}]};
+  if(calls===2)return goodExplanation();
+  throw Error('离线');
+ }}),/离线/);
+ assert.equal(Object.keys(checkpoint.completed).length,1);
+ let resumed=0;
+ const result=await analyze({...options,checkpoint,call:async request=>{
+  resumed++;
+  assert.ok(request.content.some(part=>part.text?.includes('Continued proof')));
+  return goodExplanation();
+ }});
+ assert.equal(resumed,1);
+ assert.equal(result.sections[0].items.length,2);
+});

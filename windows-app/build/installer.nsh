@@ -9,8 +9,8 @@
 !macroend
 
 !macro customHeader
-  LangString XtudyUninstallText 2052 "此向导将卸载 Xtudy 应用和快捷方式。$\r$\n$\r$\n讲义、词典、学习记录和 AI 配置将保留，重新安装后可继续使用。$\r$\n$\r$\n请先关闭 Xtudy 及其 PDF 窗口，然后继续。"
-  LangString XtudyUninstallText 1033 "This wizard removes Xtudy and its shortcuts.$\r$\n$\r$\nYour PDFs, dictionary, progress and AI settings will be kept for reinstallation.$\r$\n$\r$\nClose Xtudy and its PDF windows before continuing."
+  LangString XtudyUninstallText 2052 "此向导将卸载 Xtudy Preview 应用和快捷方式。$\r$\n$\r$\n讲义、词典、学习记录和 AI 配置将保留，重新安装后可继续使用。$\r$\n$\r$\n请先关闭 Xtudy Preview 及其 PDF 窗口，然后继续。"
+  LangString XtudyUninstallText 1033 "This wizard removes Xtudy Preview and its shortcuts.$\r$\n$\r$\nYour PDFs, dictionary, progress and AI settings will be kept for reinstallation.$\r$\n$\r$\nClose Xtudy Preview and its PDF windows before continuing."
 !macroend
 
 ; Repair ONLY the registered current-user Xtudy installation's uninstaller.
@@ -32,18 +32,14 @@
     ${If} $R3 == $R0
     ${AndIf} ${FileExists} "$R0\resources\app.asar"
       ${GetFileName} "$R2" $R3
-      ${If} $R3 == "Uninstall Xtudy.exe"
-      ${OrIf} $R3 == "Uninstall 课前.exe"
-      ${OrIf} $R3 == "Uninstall LectureStudy.exe"
-        ${If} ${FileExists} "$R0\Xtudy.exe"
-        ${OrIf} ${FileExists} "$R0\课前.exe"
-        ${OrIf} ${FileExists} "$R0\LectureStudy.exe"
+      ${If} $R3 == "Uninstall Xtudy Preview.exe"
+        ${If} ${FileExists} "$R0\Xtudy Preview.exe"
           InitPluginsDir
           File /oname=$PLUGINSDIR\xtudy-verified-uninstaller.exe "${UNINSTALLER_OUT_FILE}"
           ClearErrors
           CopyFiles /SILENT "$PLUGINSDIR\xtudy-verified-uninstaller.exe" "$R2"
           ${If} ${Errors}
-            MessageBox MB_OK|MB_ICONSTOP "Unable to repair the existing Xtudy uninstaller. Close Xtudy and retry." /SD IDOK
+            MessageBox MB_OK|MB_ICONSTOP "Unable to repair the existing Xtudy uninstaller. Close Xtudy Preview and retry." /SD IDOK
             Abort
           ${EndIf}
         ${EndIf}

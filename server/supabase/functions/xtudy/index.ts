@@ -26,12 +26,18 @@ Deno.serve(async req=>{
  if(purpose==='login'){const checked=await client.auth.signInWithPassword({email,password});if(checked.error)return send(401,{error:{message:'邮箱或密码不正确。'}})}
  const verified=await client.auth.verifyOtp({email,token:body.code,type:purpose==='register'?'signup':'email'});if(verified.error||!verified.data.user)return send(400,{error:{message:'验证码不正确或已失效。'}});
  if(purpose==='register'){const checked=await client.auth.signInWithPassword({email,password});if(checked.error)return send(401,{error:{message:'密码与注册信息不一致，请重新登录。'}})}
+ const{data:controls,error:controlsError}=await admin.from('cloud_account_controls').select('deleted_at').eq('user_id',verified.data.user.id).maybeSingle();
+ if(controlsError)throw controlsError;
+ if(controls?.deleted_at)return send(403,{error:{message:'账号已删除，请联系管理员恢复。'}});
  const access=Array.from(crypto.getRandomValues(new Uint8Array(32))).map(b=>b.toString(16).padStart(2,'0')).join('');
  const{error}=await admin.from('verified_sessions').insert({token_hash:await digest(access),user_id:verified.data.user.id,expires_at:new Date(Date.now()+(body.keepLogin===true?30:1)*86400000).toISOString()});if(error)throw error;
  return send(200,{token:access,user:{id:verified.data.user.id,email:verified.data.user.email,...await accountProfile(verified.data.user.id)},model});
  }
  const{data:session,error:sessionError}=await admin.from('verified_sessions').select('user_id').eq('token_hash',await digest(token)).gt('expires_at',new Date().toISOString()).maybeSingle();if(sessionError||!session)return send(401,{error:{message:'请用邮箱验证码登录 Xtudy。'}});
  const{data:identity,error:identityError}=await admin.auth.admin.getUserById(session.user_id);if(identityError||!identity.user)return send(401,{error:{message:'账号不存在或已停用。'}});const user=identity.user;
+ const{data:controls,error:controlsError}=await admin.from('cloud_account_controls').select('deleted_at').eq('user_id',user.id).maybeSingle();
+ if(controlsError)throw controlsError;
+ if(controls?.deleted_at)return send(403,{error:{message:'账号已删除，请联系管理员恢复。'}});
  if(route==='me'&&req.method==='GET')return send(200,{user:{id:user.id,email:user.email,...await accountProfile(user.id)},model});
  if(route==='profile'&&req.method==='POST'){
  const raw=await req.text();if(raw.length>600000)return send(413,{error:{message:'头像过大。'}});const input=JSON.parse(raw);let avatarPath:string|null=null;
@@ -46,9 +52,21 @@ Deno.serve(async req=>{
  if(route!=='completions'||req.method!=='POST')return send(404,{error:{message:'请求不存在。'}});
  const key=env('DEEPSEEK_API_KEY');if(!key)return send(503,{error:{message:'DeepSeek 尚未配置。'}});
  const raw=await req.text();if(new TextEncoder().encode(raw).length>150000)return send(413,{error:{message:'请求过大，请减少页数。'}});const body=JSON.parse(raw);
- const requestID=crypto.randomUUID();const{error:recordError}=await admin.from('ai_usage').insert({id:requestID,user_id:user.id,task:(url.searchParams.get('task')||'').slice(0,80),model,status:'pending'});if(recordError)throw recordError;
+ const requestID=crypto.randomUUID();
+ // Reserve space for the UTF-8 input and provider framing before allowing output.
+ const inputReserve=new TextEncoder().encode(JSON.stringify(body.messages??[])).length+256;
+ const{data:maxOutput,error:recordError}=await admin.rpc('begin_cloud_ai',{
+  p_user:user.id,p_request:requestID,p_task:(url.searchParams.get('task')||'').slice(0,80),
+  p_model:model,p_input_reserve:inputReserve,p_max_output:16384
+ });
+ if(recordError){
+  if(recordError.message==='quota_exhausted')return send(429,{error:{message:'本日 AI 额度不足，请缩小请求或联系管理员。'}});
+  if(recordError.message==='request_pending')return send(429,{error:{message:'请等待上一条 AI 请求完成。'}});
+  if(recordError.message==='account_deleted')return send(403,{error:{message:'账号已删除，请联系管理员恢复。'}});
+  throw recordError;
+ }
  try{
- const response=await fetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify({model,messages:body.messages,stream:false,max_tokens:16384,thinking:{type:'disabled'}}),signal:AbortSignal.timeout(120000)});const value=await response.json();if(!response.ok)throw Error('上游请求失败');const u=value.usage;
+ const response=await fetch('https://api.deepseek.com/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify({model,messages:body.messages,stream:false,max_tokens:maxOutput,thinking:{type:'disabled'}}),signal:AbortSignal.timeout(120000)});const value=await response.json();if(!response.ok)throw Error('上游请求失败');const u=value.usage;
  if(!u||!Number.isSafeInteger(u.prompt_tokens)||!Number.isSafeInteger(u.completion_tokens))throw Error('用量未确认');
  const hit=Math.min(u.prompt_tokens,Math.max(0,u.prompt_cache_hit_tokens||0));const rates=env('XTUDY_RATES_JSON')?JSON.parse(env('XTUDY_RATES_JSON')):null;
  const cost=rates?((u.prompt_tokens-hit)*rates.input+hit*rates.cacheHit+u.completion_tokens*rates.output)/1e6:null;

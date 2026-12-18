@@ -8,9 +8,13 @@ const document={querySelector:s=>{if(!nodes.has(s))nodes.set(s,node());return no
 const window={webkit:{messageHandlers:{study:{postMessage:m=>sent.push(m)}}}};
 const context=vm.createContext({window,document,crypto:webcrypto,console,setTimeout,clearTimeout,archives:[],homeArchives:[],homeDocuments:{},uiSettings:{language:"中文"},studyMarkdown:s=>String(s),studyInline:s=>String(s),studyLabelInline:s=>String(s)});
 vm.runInContext(readFileSync(new URL('../Resources/app.js',import.meta.url),'utf8'),context);
+assert.equal(nodes.get('#count').textContent,0);
+assert.equal(vm.runInContext('courses.length',context),0);
+const entries=Array.from({length:5},(_,index)=>({title:'测试知识点 '+index,en:'',summary:'',explanation:'',quote:'',difficulty:''}));
+vm.runInContext(`courses=[{id:'test-course',title:'测试讲义',source:'',terms:[],sections:[{name:'测试',items:${JSON.stringify(entries)}}]}];active='test-course';render()`,context);
 assert.equal(nodes.get('#count').textContent,5);
 vm.runInContext('complete(0,true)',context);assert.equal(nodes.get('#progress').value,20);
-const save=sent.find(m=>m.action==='saveState');assert.equal(JSON.parse(save.args.state).done['demo:0'],true);
+const save=sent.find(m=>m.action==='saveState');assert.equal(JSON.parse(save.args.state).done['test-course:0'],true);
 assert.throws(()=>vm.runInContext('complete(-1,true)',context));assert.equal(nodes.get('#progress').value,20);
 vm.runInContext('complete(0,false)',context);assert.equal(nodes.get('#progress').value,0);
 vm.runInContext('window.studyEvent({name:"pdfImported",data:{id:"test-pdf",name:"English Lecture",pageCount:45}})',context);

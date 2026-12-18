@@ -1,6 +1,6 @@
 {
-  "name": "lecture-study-windows",
-  "version": "0.9.5",
+  "name": "lecture-study-windows-preview",
+  "version": "0.9.9",
   "private": true,
   "description": "Xtudy：PDF资料预习与词典",
   "author": "Lecture Study",
@@ -23,14 +23,15 @@
     "jsdom": "27.0.0"
   },
   "build": {
-    "appId": "com.eric.lecturestudy.windows",
-    "productName": "Xtudy",
+    "appId": "com.eric.lecturestudy.windows.preview",
+    "productName": "Xtudy Preview",
     "directories": {
       "output": "output"
     },
     "files": [
       "src/**",
       "ui/**",
+      "!ui/**/* [0-9]*.*",
       "resources/**",
       "package.json"
     ],
@@ -41,7 +42,7 @@
     "npmRebuild": false,
     "win": {
       "target": "nsis",
-      "artifactName": "Xtudy-${version}-Windows-${arch}-Setup.${ext}",
+      "artifactName": "Xtudy-Preview-${version}-Windows-${arch}-Setup.${ext}",
       "signExecutable": false,
       "icon": "resources/icon.ico"
     },
@@ -49,13 +50,13 @@
       "oneClick": false,
       "perMachine": false,
       "deleteAppDataOnUninstall": false,
-      "allowToChangeInstallationDirectory": true,
+      "allowToChangeInstallationDirectory": false,
       "displayLanguageSelector": true,
       "installerLanguages": [
         "zh_CN",
         "en_US"
       ],
-      "uninstallDisplayName": "Xtudy ${version}",
+      "uninstallDisplayName": "Xtudy Preview ${version}",
       "include": "build/installer.nsh",
       "installerIcon": "resources/icon.ico",
       "uninstallerIcon": "resources/icon.ico",

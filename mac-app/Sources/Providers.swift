@@ -19,6 +19,25 @@ func endpointURL(_ value:String) throws -> URL {
 }
 struct AIOutputFormatError: LocalizedError {let message:String;var errorDescription:String?{message}}
 func parseAIJSON(_ text:String) throws -> [String:Any] {var s=text.trimmingCharacters(in:.whitespacesAndNewlines);if s.hasPrefix("```"){s=s.components(separatedBy:"\n").dropFirst().dropLast().joined(separator:"\n")};do{return try jsonObject(Data(s.utf8))}catch{throw AIOutputFormatError(message:"AI 返回的 JSON 格式不完整，请使用有效 JSON 并正确转义 LaTeX 反斜杠。")}}
+// The managed gateway admits one in-flight request per capped account.
+@MainActor private final class ManagedAIRequests {
+ static let shared=ManagedAIRequests()
+ private var running=false
+ private var waiters=[CheckedContinuation<Void,Never>]()
+ func send(_ request:URLRequest) async throws -> (Data,URLResponse) {
+  if running { await withCheckedContinuation { waiters.append($0) } }
+  running=true
+  defer {
+   if waiters.isEmpty { running=false }
+   else { waiters.removeFirst().resume() }
+  }
+  try Task.checkCancellation()
+  // Keep the gateway slot until its response settles, even if the document is cancelled.
+  let result=try await Task { try await URLSession.shared.data(for:request) }.value
+  try Task.checkCancellation()
+  return result
+ }
+}
 @MainActor func invokeAI(auth: ChatGPTAuth,profile:AIProfile?,model:String,instructions:String,content:[[String:Any]],progress:@escaping(String)->Void) async throws -> [String:Any] {
  let instructions=instructions+(profile?.images==false ? "\n当前接口未接收任何图像，只能依据文本。文本层缺失或断裂的公式、图表必须说明无法核对，不得声称已经阅读图像。" : "");let proto=profile?.protocolName ?? "responses";let key=try await (profile == nil ? auth.accessToken() : apiToken(profile!));let url=try profile.map{try endpointURL($0.endpoint)} ?? URL(string:"https://api.openai.com/v1/responses")!
  var request=URLRequest(url:url);request.httpMethod="POST";request.timeoutInterval=600;request.setValue("application/json",forHTTPHeaderField:"Content-Type");if !key.isEmpty{request.setValue("Bearer "+key,forHTTPHeaderField:"Authorization")}
@@ -30,7 +49,7 @@ func parseAIJSON(_ text:String) throws -> [String:Any] {var s=text.trimmingChara
  if proto=="chat",profile != nil {let host=url.host ?? "";if (host=="api.deepseek.com" && chosen=="deepseek-flash") || (host=="open.bigmodel.cn" && chosen=="glm-4.7-flash") || (host=="api.moonshot.cn" && chosen=="kimi-k2.6") {body["max_tokens"]=16384;body["thinking"]=["type":"disabled"]};if host=="dashscope.aliyuncs.com" && chosen=="qwen-plus"{body["max_tokens"]=16384;body["enable_thinking"]=false}}
  request.httpBody=try JSONSerialization.data(withJSONObject:body)
  if profile != nil {
-  let (data,response)=try await URLSession.shared.data(for:request);guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else {throw StudyError("AI 接口返回错误（\((response as? HTTPURLResponse)?.statusCode ?? 0)），请检查地址、密钥、模型和图像支持。")};guard data.count<8_000_000 else{throw StudyError("接口返回内容过大。")};let object=try jsonObject(data)
+  let (data,response)=try await (profile?.id == CloudAccount.providerID ? ManagedAIRequests.shared.send(request) : URLSession.shared.data(for:request));guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else {throw StudyError("AI 接口返回错误（\((response as? HTTPURLResponse)?.statusCode ?? 0)），请检查地址、密钥、模型和图像支持。")};guard data.count<8_000_000 else{throw StudyError("接口返回内容过大。")};let object=try jsonObject(data)
   if proto=="agent", object["blocks"] != nil || object["sections"] != nil || object["questions"] != nil {return object}
   if let value=object["result"] as? [String:Any],proto=="agent" {return value}
   if let choices=object["choices"] as? [[String:Any]],let message=choices.first?["message"] as? [String:Any],let text=message["content"] as? String {return try parseAIJSON(text)}

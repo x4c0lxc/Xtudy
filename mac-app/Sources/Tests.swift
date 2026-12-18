@@ -37,6 +37,15 @@ func testLoopback() throws {
 }
 
 func selfTest() throws {
+ let reviewGroup=try ReviewGroup(["kind":"choice","count":2,"points":7])
+ let question:[String:Any]=["stem":"Test question","choices":["A option","B option","C option","D option"],
+  "answer":"B","explanation":"From the lecture"]
+ let review=try checkedReview(["groups":[[question,question]]],tool:"exam",groups:[reviewGroup])
+ let reviewQuestions=((review["groups"] as? [[String:Any]])?.first?["questions"] as? [[String:Any]]) ?? []
+ try require(reviewQuestions.compactMap{$0["points"] as? Int}==[4,3],"出卷分值未按配置分配")
+ try expectFailure { _=try checkedReview(["groups":[[question]]],tool:"exam",groups:[reviewGroup]) }
+
+
  let exerciseCounts=["beginner":4,"intermediate":2,"advanced":1]
  let qs=exerciseCounts.flatMap{level,count in (0..<count).map{["level":level,"question":"\(level) \($0)","answer":"详细答案"]}}
  let checked=try validateExerciseQuestions(["questions":qs],counts:exerciseCounts)
@@ -74,12 +83,23 @@ func selfTest() throws {
  let annotatedCourse:[String:Any]=["sourceBlocks":try sourceBlockJSON(expanded),"sections":[["items":[["blockID":merged.id,"title":"测试","summary":"概述","explanation":"$a_n$","difficulty":"条件"]]]]]
  let annotated=try annotatedDocument(original:pdfURL,course:annotatedCourse);let out=root.appendingPathComponent("annotated.pdf");try require(annotated.write(to:out),"批注PDF写入失败");let reopened=PDFDocument(url:out)!;try require(reopened.page(at:1)!.annotations.contains{($0.contents ?? "").contains("$a_n$")},"批注内容未持久化");try require(PDFDocument(url:pdfURL)!.page(at:1)!.annotations.isEmpty,"原始PDF被修改")
  try expectFailure{_=try endpointURL("http://example.com/ai")};try expectFailure{_=try endpointURL("https://user:password@example.com/ai")};_=try endpointURL("http://127.0.0.1:9876/agent")
+ let evidence=SourceBlock(id:"test",label:"定义",kind:"definition",parts:[SourcePart(page:2,text:"只保留这句\n讲义原文",rect:[0,0,1,1],headingRect:nil,position:"")])
+ let followUp=try sourceQuestionResponse(["answer":"例子", "quotes":[["page":2,"text":"只保留这句 讲义原文"],["page":3,"text":"只保留这句"],["page":2,"text":"凭空杜撰的答案"]]],block:evidence)
+ try require((followUp["quotes"] as? [[String:Any]])?.count==1,"原文追问接受了错误引用")
  print("PASS: source coordinate anchors, semantic range merging, persistent PDF annotations, unchanged original, endpoint validation")
  let state = root.appendingPathComponent("state.json"); try protectedWrite(Data("{}".utf8), to: state); let perms = try FileManager.default.attributesOfItem(atPath: state.path)[.posixPermissions] as! NSNumber; try require(perms.intValue == 0o600, "文件权限不安全")
  let archiveID=UUID().uuidString.lowercased(),courseID=UUID().uuidString.lowercased(),documentID=UUID().uuidString.lowercased(),library=root.appendingPathComponent("library"),destination=root.appendingPathComponent("chosen")
  try FileManager.default.createDirectory(at:library.appendingPathComponent("PDFs"),withIntermediateDirectories:true);try FileManager.default.createDirectory(at:destination,withIntermediateDirectories:true);try FileManager.default.copyItem(at:pdfURL,to:library.appendingPathComponent("PDFs/\(documentID).pdf"));try protectedWrite(Data("PRIVATE".utf8),to:library.appendingPathComponent("ai-providers.json"))
  let libraryState:[String:Any]=["archives":[["id":archiveID,"name":"课程","parentID":NSNull()]],"courses":[["id":courseID,"title":"测试","archiveID":archiveID,"documentID":documentID]],"done":[courseID+":0":true]]
- try saveLibraryState(libraryState,data:JSONSerialization.data(withJSONObject:libraryState),root:library);let copied=try relocateLibrary(root:library,base:library,selected:destination);try require(FileManager.default.fileExists(atPath:copied.appendingPathComponent("archives/课程--\(archiveID)/\(courseID)/original.pdf").path),"归档原文丢失");try require(!FileManager.default.fileExists(atPath:copied.appendingPathComponent("ai-providers.json").path),"凭据被复制到归档");let restoredRoot=try libraryRoot(base:library);try require(restoredRoot.path==copied.path,"保存目录无法恢复");try require(FileManager.default.fileExists(atPath:library.appendingPathComponent("PDFs/\(documentID).pdf").path),"原目录副本被删除")
+ try saveLibraryState(libraryState,data:JSONSerialization.data(withJSONObject:libraryState),root:library);let copied=try relocateLibrary(root:library,base:library,selected:destination);try require(FileManager.default.fileExists(atPath:copied.appendingPathComponent("archives/课程--\(archiveID)/\(courseID)/original.pdf").path),"归档原文丢失");try require(!FileManager.default.fileExists(atPath:copied.appendingPathComponent("ai-providers.json").path),"凭据被复制到归档");let record=ImportedPDF(id:documentID,name:"example.pdf",pageCount:1)
+ try protectedWrite(JSONEncoder().encode([documentID:record]),to:library.appendingPathComponent("pdf-index.json"))
+ let backup=root.appendingPathComponent("backup"),restored=root.appendingPathComponent("restored")
+ try copyStudyBackup(from:library,to:backup)
+ try copyStudyBackup(from:backup,to:restored)
+ let restoredPDF=try Data(contentsOf:restored.appendingPathComponent("PDFs/"+documentID+".pdf"))
+ let originalPDF=try Data(contentsOf:pdfURL)
+ try require(restoredPDF==originalPDF && !FileManager.default.fileExists(atPath:backup.appendingPathComponent("ai-providers.json").path),"资料备份恢复失败")
+ let restoredRoot=try libraryRoot(base:library);try require(restoredRoot.path==copied.path,"保存目录无法恢复");try require(FileManager.default.fileExists(atPath:library.appendingPathComponent("PDFs/\(documentID).pdf").path),"原目录副本被删除")
  let dictionaryID=UUID().uuidString.lowercased(),childDictionaryID=UUID().uuidString.lowercased()
  var deletionState=libraryState;deletionState["dictionaries"]=[["id":dictionaryID,"name":"词典","entries":[]],["id":childDictionaryID,"name":"子词典","parentID":dictionaryID,"entries":[["en":"limit","zh":"极限","definition":"定义"]]]] as [[String:Any]]
  try saveLibraryState(deletionState,data:JSONSerialization.data(withJSONObject:deletionState),root:copied)
@@ -103,6 +123,38 @@ func selfTest() throws {
  try require(Set(visible.map(\.id))==Set(["live","pending"]),"近期资料包含已删除内容")
  print("PASS: recent materials omit legacy deleted imports and retain pending/live PDFs")
  let longURL=root.appendingPathComponent("long.pdf"),longContext=CGContext(longURL as CFURL,mediaBox:&box,nil)!;for _ in 1...21{longContext.beginPDFPage(nil);draw(longContext);longContext.endPDFPage()};longContext.closePDF();let longPages=try extractPDF(at:longURL,start:1,end:21){_,_ in};try require(longPages.count==21 && longPages.last?.number==21,"整份PDF受到旧20页限制")
+ let original=try originalLecturePages(at:longURL)
+ try require(original.count==21 && original.last?.number==21 &&
+  original.first?.text.contains("Supply and demand determine market equilibrium.")==true,
+  "学习进度未从完整原始PDF读取文本")
+ let scannedOriginal=try originalLecturePages(at:scanURL)
+ try require(scannedOriginal.first?.text.lowercased().contains("demand")==true,"学习进度未能读取扫描讲义")
  print("PASS: archive persistence, relocation, credential exclusion, location reload and PDFs longer than 20 pages")
  print("PASS: PDF text, page selection, image attachment, scanned PDF OCR, invalid ranges, owner-only storage")
+}
+
+@MainActor func testExamPDFExport(to folder:URL) async throws {
+ try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+ let renderer=ExamPDFRenderer()
+ let fonts=Bundle.main.resourceURL.map(examMathFonts) ?? ""
+ let fixture=(1...18).map { number in
+  """
+  <article><div class="question-heading"><strong>\(number)．</strong><span>5 分</span></div>
+  <p>根据数列定义，写出收敛条件，并解释每一步。Use the definition of convergence.</p>
+  <p>公式例：<span class="katex"><span class="katex-html"><span class="base"><span class="mord mathnormal">x</span><span class="mrel">=</span><span class="mord">1</span></span></span></span></p>
+  <div class="writing-lines"></div></article>
+  """
+ }.joined()
+ for (label,body,expected) in [
+  ("试卷","<section><h2>大题</h2>"+fixture+"</section>","收敛条件"),
+  ("答案","<section><h2>答案与解析</h2><article><p>答案：选取充分大的正整数。</p></article></section>","正整数")
+ ] {
+  let id=label=="试卷" ? "exam" : "answers"
+  let url=folder.appendingPathComponent(id+".pdf")
+  try await renderer.render(examDocument(title:"数学分析",range:"1.1 至 1.3",total:90,label:label,content:body,fonts:fonts),to:url)
+  let pdf=PDFDocument(url:url)
+  try require(pdf?.string?.contains(expected)==true,"导出的 PDF 缺少预期正文")
+  if id=="exam"{try require((pdf?.pageCount ?? 0)>1,"试卷未正确分页")}
+ }
+ print("PASS: separate exam and answer PDFs, native Chinese text and pagination")
 }

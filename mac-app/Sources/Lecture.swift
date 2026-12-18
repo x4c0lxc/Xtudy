@@ -21,11 +21,55 @@ func extractPDF(at url: URL, start: Int, end: Int, progress: @escaping (Int, Int
    guard let page = document.page(at: index) else { throw StudyError("无法读取第 \(index + 1) 页。") }; let raster = try pageRaster(page)
    let bitmap = NSBitmapImageRep(cgImage: raster); guard let jpeg = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else { throw StudyError("页面图像转换失败。") }
    var text = page.string ?? ""; var ocrLines=[SourceLine](); let ocr = text.filter { !$0.isWhitespace }.count < 40
-   if ocr { let request = VNRecognizeTextRequest(); request.recognitionLevel = .accurate; request.usesLanguageCorrection = true; request.recognitionLanguages = ["en-US", "zh-Hans"]; try VNImageRequestHandler(cgImage: raster, options: [:]).perform([request]); let observations = (request.results ?? []).sorted { if abs($0.boundingBox.midY - $1.boundingBox.midY) > 0.015 { return $0.boundingBox.midY > $1.boundingBox.midY }; return $0.boundingBox.minX < $1.boundingBox.minX }; text = "";let media=page.bounds(for:.mediaBox);for observation in observations {guard let value=observation.topCandidates(1).first?.string else{continue};let offset=(text as NSString).length;let b=observation.boundingBox;ocrLines.append(SourceLine(start:offset,length:(value as NSString).length,rect:rectArray(CGRect(x:media.minX+b.minX*media.width,y:media.minY+b.minY*media.height,width:b.width*media.width,height:b.height*media.height))));text += value+"\n"} }
+   if ocr { (text,ocrLines)=try recognizeLectureText(raster,media:page.bounds(for:.mediaBox)) }
    pages.append(LecturePage(number: index + 1, text: text, image: "data:image/jpeg;base64," + jpeg.base64EncodedString(), ocr: ocr, ocrLines: ocrLines)); progress(index - start + 2, end - start + 1)
   }
  }
  guard pages.reduce(0, { $0 + $1.text.count }) <= 120000 else { throw StudyError("所选页面文字过多，请减少页数后重试。") }; return pages
+}
+
+func recognizeLectureText(_ image: CGImage, media: CGRect = .zero) throws -> (text:String,lines:[SourceLine]) {
+ let request=VNRecognizeTextRequest()
+ request.recognitionLevel = .accurate
+ request.usesLanguageCorrection=true
+ request.recognitionLanguages=["en-US","zh-Hans"]
+ try VNImageRequestHandler(cgImage:image,options:[:]).perform([request])
+ let observations=(request.results ?? []).sorted {
+  if abs($0.boundingBox.midY-$1.boundingBox.midY)>0.015{return $0.boundingBox.midY>$1.boundingBox.midY}
+  return $0.boundingBox.minX<$1.boundingBox.minX
+ }
+ var text="",lines=[SourceLine]()
+ for observation in observations {
+  guard let value=observation.topCandidates(1).first?.string else{continue}
+  let b=observation.boundingBox
+  let bounds=CGRect(x:media.minX+b.minX*media.width,y:media.minY+b.minY*media.height,width:b.width*media.width,height:b.height*media.height)
+  lines.append(SourceLine(start:(text as NSString).length,length:(value as NSString).length,rect:rectArray(bounds)))
+  text+=value+"\n"
+ }
+ return (text,lines)
+}
+
+struct OriginalLecturePage: Sendable {
+ let number: Int
+ let text: String
+}
+
+func originalLecturePages(at url: URL) throws -> [OriginalLecturePage] {
+ guard let document=PDFDocument(url:url),!document.isLocked else{
+  throw StudyError("无法读取原始 PDF。")
+ }
+ return try (0..<document.pageCount).map { index in
+  try Task.checkCancellation()
+  return autoreleasepool {
+   guard let page=document.page(at:index) else{return OriginalLecturePage(number:index+1,text:"")}
+   let text=page.string ?? ""
+   if text.filter({!$0.isWhitespace}).count>=40 {
+    return OriginalLecturePage(number:index+1,text:text)
+   }
+   let recognized=(try? recognizeLectureText(try pageRaster(page)).text) ?? ""
+   return OriginalLecturePage(number:index+1,text:recognized.isEmpty ? text : recognized)
+  }
+ }
 }
 
 let lectureInstructions = """

@@ -2,7 +2,7 @@
   "name": "lecture-study-mac",
   "private": true,
   "scripts": {
-    "test": "node scripts/test-ui.mjs && node scripts/test-render.mjs && node scripts/test-settings.mjs && node scripts/test-dictionary.mjs && node scripts/test-workspace.mjs && node scripts/test-navigation.mjs && node scripts/test-dashboard.mjs && node scripts/test-word-menu.mjs && node scripts/test-learning.mjs && node scripts/test-source-preview.mjs && node scripts/test-document-reader.mjs && node scripts/test-exercises.mjs && node scripts/test-cloud-account.mjs && node scripts/test-outline-layout.mjs"
+    "test": "node scripts/test-ui.mjs && node scripts/test-render.mjs && node scripts/test-settings.mjs && node scripts/test-dictionary.mjs && node scripts/test-workspace.mjs && node scripts/test-navigation.mjs && node scripts/test-dashboard.mjs && node scripts/test-word-menu.mjs && node scripts/test-learning.mjs && node scripts/test-source-preview.mjs && node scripts/test-document-reader.mjs && node scripts/test-exercises.mjs && node scripts/test-cloud-account.mjs && node scripts/test-outline-layout.mjs && node scripts/test-lecture-progress.mjs"
   },
   "dependencies": {
     "dompurify": "^3.3.0",
@@ -12,5 +12,5 @@
   "devDependencies": {
     "jsdom": "^27.0.0"
   },
-  "version": "0.9.5"
+  "version": "0.9.9"
 }

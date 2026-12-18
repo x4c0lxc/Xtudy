@@ -29,3 +29,12 @@ mac-app/vendor/Sparkle/
 **/cloud-session.enc
 **/service-config.json
 **/admin-key.txt
+
+# Local build, migration and credential data
+**/.build/
+**/supabase/.temp/
+**/chatgpt-accounts.json
+**/service-config.json.tmp
+**/docs/handoff/
+**/diagnostics-mac/
+**/C-Cpp.code-workspace

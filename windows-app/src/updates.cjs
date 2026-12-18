@@ -10,7 +10,7 @@ function setupUpdates({app,updater,send,isBusy=()=>false,showWindow=()=>{},befor
  updater.on('update-downloaded',info=>{publish('ready',isBusy()?'更新已下载，当前任务完成后自动安装':'更新已下载，准备自动安装…',{version:info.version});resumeInstall()});
  updater.on('update-not-available',()=>publish('current','当前已是最新版本'));
  updater.on('error',()=>{installing=false;publish('error','暂时无法检查或下载更新，稍后可重试')});
- async function check(){if(!app.isPackaged){publish('development','开发模式不安装更新');return state}if(checking||['ready','downloading','installing'].includes(state.stage))return state;checking=true;try{await updater.checkForUpdates()}catch{publish('error','暂时无法检查或下载更新，稍后可重试')}finally{checking=false}return state}
+ async function check(){if(app.getName?.()==='Xtudy Preview'||app.getName?.()==='lecture-study-windows-preview'){publish('development','预览版使用独立安装包更新');return state}if(!app.isPackaged){publish('development','开发模式不安装更新');return state}if(checking||['ready','downloading','installing'].includes(state.stage))return state;checking=true;try{await updater.checkForUpdates()}catch{publish('error','暂时无法检查或下载更新，稍后可重试')}finally{checking=false}return state}
  const first=setTimer(()=>void check(),0),repeat=setRepeat(()=>void check(),INTERVAL);first?.unref?.();repeat?.unref?.();
  return{check,status:()=>state,resumeInstall};
 }

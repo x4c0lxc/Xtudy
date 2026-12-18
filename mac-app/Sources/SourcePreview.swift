@@ -29,7 +29,8 @@ extension StudyApp {
   let media=cg.getBoxRect(.mediaBox),rotated=abs(cg.rotationAngle)%180==90
   let width=rotated ? media.height:media.width,height=rotated ? media.width:media.height
   guard width>0,height>0 else{throw StudyError("原文页面尺寸无效。")}
-  let scale=min(2.2,1800/max(width,height)),w=max(1,Int(width*scale)),h=max(1,Int(height*scale)),canvas=CGRect(x:0,y:0,width:w,height:h)
+  let highQuality=args["highQuality"] as? Bool == true
+  let scale=min(highQuality ? 3.2 : 2.2,(highQuality ? 2600 : 1800)/max(width,height)),w=max(1,Int(width*scale)),h=max(1,Int(height*scale)),canvas=CGRect(x:0,y:0,width:w,height:h)
   guard let context=CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else{throw StudyError("无法渲染原文。")}
   context.setFillColor(CGColor(gray:1,alpha:1));context.fill(canvas)
   let baseTransform=cg.getDrawingTransform(.mediaBox,rect:CGRect(x:0,y:0,width:width,height:height),rotate:0,preserveAspectRatio:true)
@@ -42,11 +43,18 @@ extension StudyApp {
    for y in 0..<h {for x in 0..<w {let i=(y*w+x)*4;if bytes[i]<245 || bytes[i+1]<245 || bytes[i+2]<245 {left=min(left,x);right=max(right,x);top=min(top,y);bottom=max(bottom,y)}}}
    if right>=left,bottom>=top {let padding=max(12,Int(Double(w)*0.02));visible=CGRect(x:max(0,left-padding),y:max(0,top-padding),width:min(w,right+padding+1)-max(0,left-padding),height:min(h,bottom+padding+1)-max(0,top-padding))}
   }
-  guard let cropped=raster.cropping(to:visible),let jpeg=NSBitmapImageRep(cgImage:cropped).representation(using:.jpeg,properties:[.compressionFactor:0.88]) else{throw StudyError("无法生成原文画面。")}
+  guard let cropped=raster.cropping(to:visible) else{throw StudyError("无法生成原文画面。")}
+  let bitmap=NSBitmapImageRep(cgImage:cropped)
+  let png=highQuality ? bitmap.representation(using:.png,properties:[:]) : nil
+  let usePNG=png.map{$0.count<=6_000_000} ?? false
+  guard let image=usePNG ? png : bitmap.representation(using:.jpeg,properties:[.compressionFactor:highQuality ? 0.98 : 0.88]) else{
+   throw StudyError("无法生成原文画面。")
+  }
+  let mime=usePNG ? "png" : "jpeg"
   let data=try JSONSerialization.data(withJSONObject:course["sourceBlocks"] ?? []),blocks=(try? JSONDecoder().decode([SourceBlock].self,from:data)) ?? []
   let items=(course["sections"] as? [[String:Any]] ?? []).flatMap{$0["items"] as? [[String:Any]] ?? []},live=Set(items.compactMap{$0["blockID"] as? String})
   var regions=[[String:Any]]()
   for block in blocks where live.contains(block.id){for part in block.parts where part.page==number{let transformed=arrayRect(part.rect).applying(transform);let pixel=CGRect(x:transformed.minX,y:CGFloat(h)-transformed.maxY,width:transformed.width,height:transformed.height);let rect=pixel.intersection(visible);if !rect.isNull && !rect.isEmpty {regions.append(["blockID":block.id,"label":block.label,"rect":[(rect.minX-visible.minX)/visible.width,(rect.minY-visible.minY)/visible.height,rect.width/visible.width,rect.height/visible.height]])}}}
-  return ["image":"data:image/jpeg;base64,"+jpeg.base64EncodedString(),"page":number,"pageCount":document.pageCount,"regions":regions]
+  return ["image":"data:image/\(mime);base64,"+image.base64EncodedString(),"page":number,"pageCount":document.pageCount,"regions":regions]
  }
 }
