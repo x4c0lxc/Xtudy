@@ -434,12 +434,13 @@
   const rowCapacity=1+Math.floor((room-cardWidth)/8);
   const fans=[];
   for(let start=0;start<rows.length;start+=rowCapacity)fans.push(rows.slice(start,start+rowCapacity));
-  spread.innerHTML=fans.length?fans.map(fan=>{
+  const spreadHeader=`<header class="box-spread-header"><h2>${esc(name)}</h2><small>${rows.length} 份资料</small><button class="secondary" data-close-box>收起</button></header>`;
+  spread.innerHTML=spreadHeader+(fans.length?fans.map(fan=>{
    const step=Math.min(74,(room-cardWidth)/Math.max(1,fan.length-1));
    return `<div class="box-card-grid" style="--card-overlap:${cardWidth-step}px">${fan.map(row=>
     `<button class="document-card" data-box-card="${esc(row.key)}" title="${esc(row.title)}" style="--document-label:${labelColors[row.course?.color]||'transparent'}"><div class="document-card-cover"><span>${row.pdf?'PDF':'文档'}</span><img alt="" hidden draggable="false"></div><strong>${esc(row.title)}</strong><small>${row.course?'已分析':['queued','copying'].includes(row.phase)?'正在导入':['waiting','analyzing','saving','cancelling'].includes(row.phase)?'分析任务':'待分析'}</small></button>`
    ).join('')}</div>`;
-  }).join(''):'<p class="muted">这个牌盒还没有资料。</p>';
+  }).join(''):'<p class="muted">这个牌盒还没有资料。</p>');
   spread.classList.toggle('stacked-spread',fans.length>1);
   const cards=[];
   for(const fan of spread.querySelectorAll('.box-card-grid')){
@@ -493,22 +494,30 @@
   const previous=$('#boxViewport'), previousSearch=$('#librarySearch');
   const queryText=previousSearch?.value||'', focusSearch=previousSearch&&document.activeElement===previousSearch;
   const scroll=[previous?.scrollLeft||0,previous?.scrollTop||0];
-  homePage.innerHTML=`<header class="home-header"><h1>资料</h1><div class="home-box-actions"><button class="secondary" data-create-box>新建归档</button><button class="primary" data-box-import>导入 PDF</button></div></header><div id="boxViewport"><div id="boxCanvas">${boxes.map((box,index)=>{
+  const title={home:'资料库',study:'预习',exercise:'习题'}[workspaceModule]||'资料库';
+  const archiveCount=archives.length+' 个归档 · '+documents.length+' 份资料';
+  homePage.innerHTML=`<header class="home-header"><div><h1>${title}</h1><p class="library-count">${archiveCount}</p></div><div class="home-box-actions"><button class="secondary" data-create-box>新建归档</button><button class="primary" data-box-import>导入 PDF</button></div></header><div id="boxViewport"><div id="boxCanvas">${boxes.map((box,index)=>{
    const position=positions[box.id]||defaultPosition(index);
    const markedColor=box.color&&box.color!=='white'?labelColors[box.color]:null;
    const stroke=isBoxColor(boxColors[box.id])?boxColors[box.id]:markedColor;
    return `<button type="button" class="archive-box" data-archive-box="${esc(box.id)}" aria-controls="boxSpread" aria-expanded="false" style="left:${Math.max(0,Number(position.x)||0)}px;top:${Math.max(0,Number(position.y)||0)}px;${stroke?'--box-stroke:'+stroke:''}"><span class="archive-box-emblem" aria-hidden="true"></span><strong>${esc(box.name)}</strong><span class="archive-box-meta">${box.path?esc(box.path)+' · ':''}${documents.filter(document=>document.box===box.id).length} 份资料</span></button>`;
-  }).join('')}${boxes.length?'':'<p class="home-empty muted">导入一份讲义开始学习。分析完成后，资料会出现在课程牌盒里。</p>'}</div></div><section id="boxSpread" class="hidden" aria-label="牌盒内的文档"></section>`;
+  }).join('')}${boxes.length?'':'<div class="library-empty"><span class="empty-pages" aria-hidden="true"></span><h2>还没有讲义</h2><p class="muted">可以选择 PDF，也可以把文件拖到窗口里。</p><button class="primary" data-box-import>导入第一份讲义</button></div>'}</div></div><section id="boxSpread" class="hidden" aria-label="牌盒内的文档"></section>`;
   const tools=document.createElement('div');tools.className='library-actions';
   const last=documents.find(row=>row.course&&row.course.id===uiSettings.lastReader);
+  homePage.classList.toggle('has-resume',!!last);
   if(last){
-   const resume=document.createElement('button');resume.className='secondary';
+   const wrap=document.createElement('div');wrap.className='library-resume-wrap';
+   const resume=document.createElement('button');resume.className='secondary library-resume';
    const position=last.course.readerPositions?.['study:'+last.course.id];
    const section=last.course.sections.find(group=>group.items.some(item=>item.blockID&&item.blockID===position?.blockID));
-   resume.textContent='继续学习 · '+last.title+(section?' · '+section.name:'')+' · 第 '+(position?.page||1)+' 页';
-   resume.onclick=()=>enterDocument(last.course,'study','source');tools.append(resume);
+   const page='第 '+(position?.page||1)+' 页';
+   resume.innerHTML=`<span class="resume-glyph" aria-hidden="true">↗</span><span class="resume-copy"><span class="resume-label">继续学习</span><strong>${esc(last.title)}${section?' · '+esc(section.name):''}</strong></span><span class="resume-page">${page}</span>`;
+   resume.setAttribute('aria-label','继续学习 · '+last.title+' · '+page);
+   resume.onclick=()=>enterDocument(last.course,'study','source');
+   wrap.append(resume);tools.append(wrap);
   }
   const search=document.createElement('input');search.type='search';search.id='librarySearch';search.value=queryText;search.placeholder='搜索讲义、小节、笔记或术语';search.setAttribute('aria-label',search.placeholder);
+  const command=document.createElement('div');command.className='library-command';command.append(search);tools.append(command);
   const results=document.createElement('div');results.className='library-results';
   search.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();results.querySelector('button')?.click()}};
   search.oninput=()=>{
@@ -520,8 +529,10 @@
     const item=section&&(section.items.find(matchesItem)||section.items[0]);
     const term=query&&row.course?.terms?.find(t=>[t.en,t.zh].some(matches));
     if(query&&!matches(row.title)&&!item&&!term)continue;
-    const button=document.createElement('button');button.className='secondary';
-    button.textContent=row.title+(item?' · '+item.title:term?' · '+term.en:'');
+    const button=document.createElement('button');button.className='secondary library-result';
+    const label=row.title+(item?' · '+item.title:term?' · '+term.en:'');
+    const detail=archives.find(archive=>archive.id===row.box)?.name||'未归档';
+    button.innerHTML=`<span class="library-format" aria-hidden="true">${row.pdf||row.course?.documentID?'PDF':'TXT'}</span><strong>${esc(label)}</strong><small>${esc(detail)}</small>`;
     button.onclick=()=>{
      if(!item&&!term){openCard(row);return}
      enterDocument(row.course,'study',item?'outline':'terms');
@@ -610,7 +621,7 @@
   }
   const view=document.createElement('button');view.className='secondary';view.textContent=uiSettings.compactLibrary?'牌盒视图':'列表视图';
   view.onclick=()=>{uiSettings.compactLibrary=!uiSettings.compactLibrary;persist();paintHome()};
-  tools.append(search,view);
+  tools.append(view);
   if(uiSettings.compactLibrary){$('#boxViewport').hidden=true;expandedBox=null;results.classList.add('compact-library')}
   else{tools.append(tidy);if(previousLayout){const undo=document.createElement('button');undo.className='text-button';undo.textContent='撤销整理';undo.onclick=()=>{for(const key of Object.keys(positions))delete positions[key];Object.assign(positions,previousLayout);previousLayout=null;uiSettings.archiveBoxPositions=positions;persist();paintHome()};tools.append(undo)}}
   homePage.querySelector('header').after(tools,results);
