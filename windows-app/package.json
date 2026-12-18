@@ -1,0 +1,14 @@
+{
+  "name": "lecture-study-windows-preview",
+  "version": "0.9.6",
+  "private": true,
+  "description": "Xtudy：PDF资料预习与词典",
+  "author": "Lecture Study",
+  "main": "src/main.cjs",
+  "dependencies": {
+    "electron-updater": "^6.8.9",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.4.299",
+    "tesseract.js": "7.0.0"
+  }
+}

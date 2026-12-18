@@ -1,0 +1,1 @@
+const{contextBridge,ipcRenderer}=require('electron');let callback;const queued=[];ipcRenderer.on('pdf-job',(_,data)=>{if(callback)callback(data);else queued.push(data)});contextBridge.exposeInMainWorld('pdfWorker',{onJob(fn){callback=fn;queued.splice(0).forEach(fn)},complete(value){ipcRenderer.send('pdf-complete',value)},progress(text){ipcRenderer.send('pdf-progress',text)}});
