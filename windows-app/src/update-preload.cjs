@@ -1,0 +1,1 @@
+const{contextBridge,ipcRenderer}=require('electron');contextBridge.exposeInMainWorld('xtudyUpdater',{onState:fn=>ipcRenderer.on('updater-state',(_,s)=>fn(s)),retry:()=>ipcRenderer.invoke('updater-retry')});

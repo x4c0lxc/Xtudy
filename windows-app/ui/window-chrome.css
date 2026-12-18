@@ -1,0 +1,12 @@
+.custom-window{--window-height:38px;--window-bg:#edf1f7;--window-fg:#202936}
+.custom-window[data-theme="dark"]{--window-bg:#171e2b;--window-fg:#e6edf7}
+.custom-window body{padding-top:var(--window-height)}
+.custom-window body>aside{top:var(--window-height)}
+.window-chrome{position:fixed;inset:0 0 auto;height:var(--window-height);z-index:10000;display:flex;align-items:center;justify-content:space-between;background:var(--window-bg);color:var(--window-fg);border-bottom:1px solid #8791a21a;-webkit-app-region:drag;user-select:none}
+.window-brand{display:flex;align-items:center;gap:8px;padding-left:16px;font-size:12px;font-weight:600}
+.window-mark{display:grid;place-items:center;width:20px;height:20px;background:#2b60e9;color:white;border-radius:6px;font-size:14px}
+.window-controls{display:flex;height:100%;-webkit-app-region:no-drag}
+.window-controls button{display:grid;place-items:center;width:46px;height:100%;padding:0;border:0;border-radius:0;background:transparent;color:inherit}
+.window-controls button:hover{background:#8791a226}
+.window-controls button[data-window="close"]:hover{background:#dc3545;color:white}
+.window-controls svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.2}

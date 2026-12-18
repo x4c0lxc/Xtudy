@@ -1,0 +1,17 @@
+{
+  "name": "lecture-study-mac",
+  "private": true,
+  "scripts": {
+    "test": "node scripts/test-ui.mjs && node scripts/test-render.mjs && node scripts/test-settings.mjs && node scripts/test-dictionary.mjs && node scripts/test-workspace.mjs && node scripts/test-navigation.mjs && node scripts/test-dashboard.mjs && node scripts/test-word-menu.mjs && node scripts/test-learning.mjs && node scripts/test-source-preview.mjs && node scripts/test-document-reader.mjs && node scripts/test-exercises.mjs && node scripts/test-outline-layout.mjs"
+  },
+  "dependencies": {
+    "dompurify": "^3.3.0",
+    "katex": "^0.19.0",
+    "marked": "^17.0.0"
+  },
+  "devDependencies": {
+    "jsdom": "^27.0.0"
+  },
+  "version": "0.0.1",
+  "xtudyDisplayVersion": "0.X.1"
+}

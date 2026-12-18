@@ -1,0 +1,1 @@
+const{contextBridge,ipcRenderer}=require('electron');contextBridge.exposeInMainWorld('pdfBridge',{load(){return ipcRenderer.invoke('viewer-load')},export(){return ipcRenderer.invoke('viewer-export')}});
