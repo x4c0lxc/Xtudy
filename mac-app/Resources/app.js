@@ -24,12 +24,12 @@ function toast(message,action,label){
  button.onclick=()=>{notice.classList.add('hidden');void action()};notice.append(' ',button)}
 $('#nativeToast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#nativeToast').classList.add('hidden'),7000)}
 const dialogOpeners=new WeakMap();
-function openStudyDialog(dialog){
+function openStudyDialog(dialog,opener=document.activeElement){
  if(dialog.open)return;
- dialogOpeners.set(dialog,document.activeElement);
+ dialogOpeners.set(dialog,opener);
  dialog.showModal();
 }
-function showDialog(selector){openStudyDialog($(selector))}
+function showDialog(selector,opener){openStudyDialog($(selector),opener)}
 document.addEventListener('close',event=>{
  const dialog=event.target,opener=dialogOpeners.get(dialog);
  dialogOpeners.delete(dialog);

@@ -58,7 +58,7 @@
  document.addEventListener('click',e=>{const b=e.target.closest('[data-preference]');if(b){selectSection(b.dataset.preference)}});selectSection(selected);
  const authDialog=document.createElement('dialog');authDialog.id='xtudyAuthDialog';authDialog.innerHTML='<button class="close" data-close="xtudyAuthDialog" aria-label="关闭">×</button><h2 id="xtudyAuthTitle">登录 Xtudy</h2><form id="xtudyAuthForm"><label class="field" for="xtudyEmail">邮箱</label><input class="text" id="xtudyEmail" type="email" autocomplete="username" required maxlength="254"><label class="field" for="xtudyPassword">密码</label><input class="text" id="xtudyPassword" type="password" autocomplete="current-password" minlength="8" maxlength="128" required><div id="xtudyConfirmField" class="hidden"><label class="field" for="xtudyConfirm">再次确认密码</label><input class="text" id="xtudyConfirm" type="password" autocomplete="new-password"></div><label class="field" for="xtudyCode">邮箱验证码</label><div class="verification-row"><input class="text" id="xtudyCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" placeholder="6位验证码" required><button class="secondary" type="button" id="sendXtudyCode">获取验证码</button></div><p class="small muted" id="xtudyCodeHint" role="status">验证码发送到填写的邮箱，5分钟内有效。</p><label class="keep-login"><input type="checkbox" id="xtudyKeepLogin"> 保持登录（30天）</label><p id="xtudyAuthError" class="error" role="alert"></p><div class="dialog-actions"><button class="primary" id="xtudyAuthSubmit" type="submit">登录</button><button class="text-button" id="xtudyAuthSwitch" type="button">注册账号</button></div></form>';document.body.append(authDialog);let register=false,codeTimer=null,sendingCode=false,retryUntil=0;
  function mode(value){register=value;$('#xtudyCode').value='';$('#xtudyCodeHint').textContent='验证码发送到填写的邮箱，5分钟内有效。';$('#xtudyAuthTitle').textContent=value?'注册 Xtudy':'登录 Xtudy';$('#xtudyAuthSubmit').textContent=value?'注册并登录':'登录';$('#xtudyAuthSwitch').textContent=value?'已有账号，去登录':'没有账号，去注册';$('#xtudyConfirmField').classList.toggle('hidden',!value);$('#xtudyConfirm').required=value;$('#xtudyPassword').autocomplete=value?'new-password':'current-password';$('#xtudyAuthError').textContent=''}
- function open(value){mode(value);updateCodeButton();if(retryUntil>Date.now()&&!codeTimer)codeTimer=setInterval(updateCodeButton,1000);$('#xtudyPassword').value='';$('#xtudyConfirm').value='';showDialog('#xtudyAuthDialog')}
+ function open(value,opener){mode(value);updateCodeButton();if(retryUntil>Date.now()&&!codeTimer)codeTimer=setInterval(updateCodeButton,1000);$('#xtudyPassword').value='';$('#xtudyConfirm').value='';showDialog('#xtudyAuthDialog',opener)}
  $('#xtudyAuthSwitch').onclick=()=>mode(!register);authDialog.addEventListener('close',()=>{$('#xtudyPassword').value='';$('#xtudyConfirm').value='';$('#xtudyCode').value='';if(codeTimer)clearInterval(codeTimer);codeTimer=null});
  function updateCodeButton(){const seconds=Math.max(0,Math.ceil((retryUntil-Date.now())/1000));$('#sendXtudyCode').disabled=sendingCode||seconds>0;$('#sendXtudyCode').textContent=sendingCode?'发送中…':seconds?seconds+'秒后重发':'获取验证码';if(!seconds&&codeTimer){clearInterval(codeTimer);codeTimer=null}}
  $('#xtudyEmail').addEventListener('input',()=>{$('#xtudyCode').value='';$('#xtudyCodeHint').textContent='邮箱已更改，请重新获取验证码。'});$('#xtudyPassword').addEventListener('input',()=>{$('#xtudyCode').value='';$('#xtudyCodeHint').textContent='填写密码后获取验证码；更改密码后需重新获取。'});
@@ -70,10 +70,10 @@
  document.body.append(recovery);
  const recoveryForm=recovery.querySelector('form'),[recoveryEmail,recoveryCode,newPassword,confirmNew]=recoveryForm.querySelectorAll('input');
  const sendRecovery=recovery.querySelector('[data-recovery-code]'),recoveryStatus=recovery.querySelector('[role=status]');
- let nextRecovery=0,recoveryTimer;
+ let nextRecovery=0,recoveryTimer,recoveryOpener;
  function updateRecovery(){clearTimeout(recoveryTimer);const seconds=Math.ceil((nextRecovery-Date.now())/1000);sendRecovery.disabled=seconds>0;sendRecovery.textContent=seconds>0?seconds+' 秒后重发':'获取找回密码邮件';if(seconds>0&&recovery.open)recoveryTimer=setTimeout(updateRecovery,1000)}
- forgot.onclick=()=>{const email=$('#xtudyEmail').value;authDialog.close();recoveryForm.reset();recoveryEmail.value=email;recoveryStatus.textContent='';updateRecovery();openStudyDialog(recovery);updateRecovery();recoveryEmail.focus()};
- recovery.querySelector('[data-back-to-login]').onclick=()=>{const email=recoveryEmail.value;recovery.close();open(false);$('#xtudyEmail').value=email;$('#xtudyPassword').focus()};
+ forgot.onclick=()=>{const email=$('#xtudyEmail').value;recoveryOpener=dialogOpeners.get(authDialog);authDialog.close();recoveryForm.reset();recoveryEmail.value=email;recoveryStatus.textContent='';updateRecovery();openStudyDialog(recovery,recoveryOpener);updateRecovery();recoveryEmail.focus()};
+ recovery.querySelector('[data-back-to-login]').onclick=()=>{const email=recoveryEmail.value;recovery.close();open(false,recoveryOpener);$('#xtudyEmail').value=email;$('#xtudyPassword').focus()};
  recovery.addEventListener('close',()=>{clearTimeout(recoveryTimer);recoveryForm.reset()});
  sendRecovery.onclick=async()=>{
   if(!recoveryEmail.reportValidity()||Date.now()<nextRecovery)return;
@@ -91,7 +91,7 @@
   const submit=recoveryForm.querySelector('[type=submit]');submit.disabled=true;
   try{
    await nativeCall('cloudRecoverPassword',{email:recoveryEmail.value.trim(),code:recoveryCode.value,password:newPassword.value});
-   const email=recoveryEmail.value;recovery.close();open(false);$('#xtudyEmail').value=email;toast('密码已重置，请使用新密码登录。');
+   const email=recoveryEmail.value;recovery.close();open(false,recoveryOpener);$('#xtudyEmail').value=email;toast('密码已重置，请使用新密码登录。');
   }catch(e){recoveryStatus.textContent=e.message}
   finally{submit.disabled=false}
  };
@@ -99,7 +99,7 @@
  const grayAvatar='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" rx="40" fill="#d1d5dc"/><circle cx="40" cy="30" r="14" fill="#8e98a6"/><path d="M14 73a26 26 0 0 1 52 0" fill="#8e98a6"/></svg>');
  const userButton=document.createElement('button');userButton.id='homeAccount';userButton.className='home-account';userButton.innerHTML='<img class="account-avatar" alt="账户头像"><span></span>';homePage.before(userButton);
  const homeNavigation=selectWorkspace;selectWorkspace=function(mode){homeNavigation(mode);userButton.classList.toggle('hidden',mode!=='home')};
- userButton.onclick=()=>{if(!currentUser)open(false);else{selectWorkspace('settings');selectSection('account')}};
+ userButton.onclick=()=>{if(!currentUser)open(false,userButton);else{selectWorkspace('settings');selectSection('account')}};
  async function refreshMonthly(){if(!currentUser)return;$('#monthlyStatus').textContent='正在读取…';try{const r=await nativeCall('cloudUsage',{monthly:true});if(!Number.isFinite(r.percentage))throw Error('用量服务尚未更新，请稍后重试。');$('#monthlyPercent').textContent=r.percentage.toFixed(2)+'%';$('#monthlyProgress').value=Math.min(100,r.percentage);$('#monthlyStatus').textContent=r.month+(r.pending?' · 部分用量待确认':'')}catch(e){$('#monthlyPercent').textContent='—';$('#monthlyStatus').textContent=e.message}}
  $('#refreshMonthly').onclick=refreshMonthly;
  function update(user){currentUser=user;pendingAvatar=null;userButton.querySelector('img').src=user?.avatar||grayAvatar;userButton.querySelector('span').textContent=user?(user.nickname||'Xtudy 用户'):'登入/注册';$('#xtudyAccountState').textContent=user?'已登录：'+user.email:'尚未登录，请从主页右上角登入。';$('#profileEditor').classList.toggle('hidden',!user);if(user){$('#profileAvatar').src=user.avatar||grayAvatar;$('#profileNickname').value=user.nickname||'Xtudy 用户';$('#avatarQuota').textContent='本月剩余 '+(user.avatarRemaining??1)+' 次';$('#nicknameQuota').textContent='本月剩余 '+(user.nicknameRemaining??5)+' 次';$('#avatarFile').disabled=user.avatarRemaining===0;$('#profileNickname').disabled=user.nicknameRemaining===0}$('#avatarFile').value='';$('#profileError').textContent=''}
