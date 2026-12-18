@@ -44,6 +44,20 @@ let generation=0;const prior=render;
  }const find=s=>host.querySelector(s),input=find('input'),status=find('[role=status]'),img=find('img'),overlay=find('.reader-overlay'),paper=find('.reader-paper'),note=find('.reader-note');let revision=0,running=false,total=0,lastDisplayedPage=null;
  const pane=find('.reader-left');
  const toolbar=find('.reader-toolbar');
+ const display=document.createElement('details');display.dataset.readerOptions='';display.className='reader-options';
+ const summary=document.createElement('summary');summary.textContent='显示';
+ const controlsPanel=document.createElement('div');controlsPanel.className='reader-options-panel';
+ display.append(summary,controlsPanel);
+ function organizeControls(label,selectors){
+  const group=document.createElement('div');group.className='reader-controls';
+  group.setAttribute('role','group');group.setAttribute('aria-label',label);
+  const elements=selectors.map(find);
+  elements[0].before(group);group.append(...elements);
+ }
+ organizeControls('翻页',['[data-reader-prev]','.reader-toolbar label','[data-reader-next]']);
+ organizeControls('缩放',['[data-reader-out]','[data-reader-scale]','[data-reader-in]']);
+ controlsPanel.append(find('[data-reader-fit]'),find('[data-reader-whole]'),find('[data-reader-retry]'));
+ toolbar.append(display);
  const jump=sourceJump?.course===c.id?sourceJump:null;sourceJump=null;
  const bookmarks=document.createElement('select');bookmarks.setAttribute('aria-label','跳转到书签');bookmarks.className='reader-bookmarks';
  const mark=document.createElement('button');mark.className='secondary';
@@ -69,20 +83,20 @@ let generation=0;const prior=render;
   typeSize.value=String(uiSettings.readerTypeSize||1);
   function updateTypeSize(){note.style.fontSize=(Number(typeSize.value)||1)+'rem'}
   typeSize.onchange=()=>{uiSettings.readerTypeSize=Number(typeSize.value);updateTypeSize();void persist()};
-  updateTypeSize();toolbar.append(typeSize);
+  updateTypeSize();controlsPanel.append(typeSize);
   const paperTone=document.createElement('select');paperTone.className='reader-bookmarks';paperTone.setAttribute('aria-label','PDF 纸张');
   for(const [value,label] of [['original','原色纸张'],['soft','柔和纸张']])paperTone.append(new Option(label,value));
   paperTone.value=uiSettings.paperTone||'original';
   const updatePaper=()=>{paper.dataset.tone=paperTone.value};
   paperTone.onchange=()=>{uiSettings.paperTone=paperTone.value;updatePaper();void persist()};
-  updatePaper();toolbar.append(paperTone);
+  updatePaper();controlsPanel.append(paperTone);
   const layout=document.createElement('select');layout.className='reader-bookmarks';layout.setAttribute('aria-label','阅读布局');
   for(const [value,label] of [['split','双栏'],['source','只看原文'],['note','只看讲解']])layout.append(new Option(label,value));
   function setLayout(value){layout.value=value;host.dataset.readerLayout=value}
   setLayout(m.layout||'split');
   layout.onchange=()=>{m.layout=layout.value;setLayout(m.layout);remember()};
   if(jump)setLayout('split');
-  toolbar.append(layout);
+  controlsPanel.append(layout);
   const lookup=document.createElement('button');lookup.className='secondary';lookup.textContent='查找原文';
   const fields=document.createElement('form');fields.className='reader-lookup';fields.hidden=true;
   const search=document.createElement('input');search.type='search';search.setAttribute('aria-label','搜索 PDF 全文');search.placeholder='搜索 PDF 全文';

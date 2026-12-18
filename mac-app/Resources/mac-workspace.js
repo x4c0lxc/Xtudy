@@ -431,12 +431,12 @@
   spread.setAttribute('aria-label',name+'牌盒内的文档');
   const cardWidth=108;
   const room=Math.max(cardWidth, (spread.clientWidth||Math.min(920,innerWidth-240))-88);
-  const rowCapacity=1+Math.floor((room-cardWidth)/8);
+  const rowCapacity=1+Math.floor((room-cardWidth)/82);
   const fans=[];
   for(let start=0;start<rows.length;start+=rowCapacity)fans.push(rows.slice(start,start+rowCapacity));
   const spreadHeader=`<header class="box-spread-header"><h2>${esc(name)}</h2><small>${rows.length} 份资料</small><button class="secondary" data-close-box>收起</button></header>`;
   spread.innerHTML=spreadHeader+(fans.length?fans.map(fan=>{
-   const step=Math.min(74,(room-cardWidth)/Math.max(1,fan.length-1));
+   const step=Math.min(88,(room-cardWidth)/Math.max(1,fan.length-1));
    return `<div class="box-card-grid" style="--card-overlap:${cardWidth-step}px">${fan.map(row=>
     `<button class="document-card" data-box-card="${esc(row.key)}" title="${esc(row.title)}" style="--document-label:${labelColors[row.course?.color]||'transparent'}"><div class="document-card-cover"><span>${row.pdf?'PDF':'文档'}</span><img alt="" hidden draggable="false"></div><strong>${esc(row.title)}</strong><small>${row.course?'已分析':['queued','copying'].includes(row.phase)?'正在导入':['waiting','analyzing','saving','cancelling'].includes(row.phase)?'分析任务':'待分析'}</small></button>`
    ).join('')}</div>`;
@@ -465,7 +465,7 @@
    }
    spread.classList.remove('measuring-deal');
    spread.classList.add('dealing');
-   dealTimer=setTimeout(()=>spread.classList.remove('dealing'),1140);
+   dealTimer=setTimeout(()=>spread.classList.remove('dealing'),780);
   }
   const pending=rows.map((row,index)=>({row,card:cards[index]})).filter(entry=>entry.row.pdf?.pageCount);
   let next=0;
@@ -880,6 +880,10 @@
  window.addEventListener('pointerup',event=>endDrag(event,false));
  window.addEventListener('pointercancel',event=>endDrag(event,true));
  document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&event.target.closest?.('[data-reader-options][open]')){
+   const options=event.target.closest('[data-reader-options]');
+   options.open=false;options.querySelector('summary').focus();event.preventDefault();event.stopImmediatePropagation();return;
+  }
   if(event.key!=='Escape'||document.querySelector('dialog[open]')||fullReader||
    !palette.classList.contains('hidden')||!context.classList.contains('hidden'))return;
   if(['study','exercise'].includes(workspaceModule)&&!cardLanding){
